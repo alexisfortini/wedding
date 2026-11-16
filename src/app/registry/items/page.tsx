@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowLeft, Gift, ExternalLink, Check, ShoppingBag,
+  ArrowLeft, Gift, ExternalLink, Check,
   Loader2, CheckCircle2, X, ArrowRight, Plus, Pencil, Trash2, Sparkles, Image as ImageIcon
 } from "lucide-react";
 import { giftPrice, giftStatus, RegistryGift } from "@/lib/registry";
@@ -50,11 +50,7 @@ const QUICK_CATEGORIES = ["Kitchen", "Dining", "Bedding", "Bath", "Home", "Trave
 export default function RegistryItemsPage() {
   const [config, setConfig] = useState<any>(defaultRegistryConfig);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
-  const [view, setView] = useState<"gifts" | "stores">("gifts");
-  const [storeFilter, setStoreFilter] = useState("All");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [budget, setBudget] = useState("All");
-  const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState<"price-asc" | "price-desc">("price-asc");
   const [loadError, setLoadError] = useState("");
   const [loaded, setLoaded] = useState(false);
 
@@ -345,15 +341,18 @@ export default function RegistryItemsPage() {
   }, [itemsList]);
 
   const filteredItems = useMemo(() => {
-    return itemsList.filter((item: any) => {
-      const price = giftPrice(item);
-      return (selectedCategory === "All" || item.category?.trim().toLowerCase() === selectedCategory.toLowerCase()) &&
-        (storeFilter === "All" || (item.store_name || item.store) === storeFilter) &&
-        (statusFilter === "All" || giftStatus(item) === statusFilter) &&
-        (budget === "All" || (price !== null && (budget === "under50" ? price < 50 : budget === "50to150" ? price >= 50 && price <= 150 : price > 150))) &&
-        `${item.title} ${item.description || ""} ${item.store_name || ""}`.toLowerCase().includes(search.toLowerCase());
+    const filtered = itemsList.filter((item: any) =>
+      selectedCategory === "All" || item.category?.trim().toLowerCase() === selectedCategory.toLowerCase()
+    );
+    return [...filtered].sort((a: any, b: any) => {
+      const priceA = giftPrice(a);
+      const priceB = giftPrice(b);
+      if (priceA === null && priceB === null) return 0;
+      if (priceA === null) return 1;
+      if (priceB === null) return -1;
+      return sortOrder === "price-desc" ? priceB - priceA : priceA - priceB;
     });
-  }, [itemsList, selectedCategory, storeFilter, statusFilter, budget, search]);
+  }, [itemsList, selectedCategory, sortOrder]);
 
   const mainCards = config.main_cards || (defaultRegistryConfig as any).main_cards || {};
   const storeCard = mainCards.store || {
@@ -423,20 +422,9 @@ export default function RegistryItemsPage() {
           </div>
         )}
 
-        <div className="flex justify-center gap-2" aria-label="Registry view">
-          <button onClick={() => setView("gifts")} aria-pressed={view === "gifts"} className={`px-6 py-3 rounded-full border border-line cursor-pointer ${view === "gifts" ? "bg-action text-cream" : "bg-surface"}`}>All Gifts</button>
-          <button onClick={() => setView("stores")} aria-pressed={view === "stores"} className={`px-6 py-3 rounded-full border border-line cursor-pointer ${view === "stores" ? "bg-action text-cream" : "bg-surface"}`}>Shop by Store</button>
-        </div>
         {loadError && <p role="alert" className="text-center text-danger">{loadError}</p>}
-        {view === "gifts" && <>
         {loaded && <p className="text-center text-sm text-muted">{totalItemsCount} gift ideas · {purchasedItemsCount} claimed</p>}
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 font-sans text-copy">
-          <label className="space-y-1">Search gifts<input aria-label="Search gifts" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find something special" className="block w-full p-3 bg-surface border border-line rounded-sm" /></label>
-          <label className="space-y-1">Store<select aria-label="Filter by store" value={storeFilter} onChange={e => setStoreFilter(e.target.value)} className="block w-full p-3 bg-surface border border-line rounded-sm"><option value="All">All stores</option>{Array.from(new Set<string>(itemsList.map((item: any) => item.store_name || item.store).filter(Boolean))).sort().map(name => <option key={name}>{name}</option>)}</select></label>
-          <label className="space-y-1">Price<select aria-label="Filter by price" value={budget} onChange={e => setBudget(e.target.value)} className="block w-full p-3 bg-surface border border-line rounded-sm"><option value="All">All prices</option><option value="under50">Under $50</option><option value="50to150">$50–$150</option><option value="over150">Over $150</option></select></label>
-          <label className="space-y-1">Status<select aria-label="Filter by gift status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="block w-full p-3 bg-surface border border-line rounded-sm"><option value="All">All gifts</option><option value="available">Still needed</option><option value="reported">Reported gifted</option><option value="purchased">Purchased</option><option value="unavailable">Out of stock</option></select></label>
-        </div>
         <p className="font-sans text-copy text-muted text-center">Please buy through the store registry so your gift is recorded there. Guest reports are confirmed separately; store updates can take time. Prices and availability are confirmed at checkout.</p>
 
         {/* Category Filters */}
@@ -461,16 +449,30 @@ export default function RegistryItemsPage() {
         {/* Grid of Curated Items */}
         {itemsList.length === 0 ? (
           <div className="text-center py-16 bg-surface border border-line rounded-sm">
-            <p className="font-serif text-xl text-muted leading-relaxed">{!loaded ? "Checking our gift list…" : "We're putting the finishing touches on our gift list. You can browse our store registries below."}</p>
+            <p className="font-serif text-xl text-muted leading-relaxed">{!loaded ? "Checking our gift list…" : "We're putting the finishing touches on our gift list. Please check back soon."}</p>
           </div>
         ) : (
           <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-line pb-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-3">
               <h3 className="font-serif text-2xl text-charcoal flex items-center gap-2 text-balance">
                 <span>Curated Registry Items</span>
                 <span className="text-sm font-sans font-normal text-muted">({filteredItems.length})</span>
               </h3>
-              <span className="text-xs font-sans text-muted">Choose a gift, then shop the store registry</span>
+              <div className="flex items-center gap-2 font-sans text-xs">
+                <label htmlFor="registry-sort" className="text-muted uppercase tracking-label font-medium whitespace-nowrap">
+                  Sort by
+                </label>
+                <select
+                  id="registry-sort"
+                  aria-label="Sort gifts"
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value as "price-asc" | "price-desc")}
+                  className="py-1.5 px-3 bg-surface border border-line rounded-sm text-charcoal text-xs font-medium cursor-pointer outline-none focus:border-action"
+                >
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                </select>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
@@ -634,48 +636,7 @@ export default function RegistryItemsPage() {
           </div>
         )}
 
-        {itemsList.length > 0 && filteredItems.length === 0 && <p role="status" className="text-center text-muted">No gifts match these filters.</p>}
-        </>}
-        {/* SECTION B: Partner Stores (if configured) */}
-        {storesList.length > 0 && (view === "stores" || (loaded && itemsList.length === 0)) && (
-          <div className="pt-8 border-t border-line space-y-6">
-            <div className="text-center space-y-1">
-              <h3 className="font-serif text-2xl text-charcoal text-balance">Partner Store Registries</h3>
-              <p className="font-sans text-copy text-muted">Browse our collections and check the latest gift availability at each store.</p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 items-stretch">
-              {storesList.filter((store: any) => store.url).map((store: any) => (
-                <a
-                  key={store.name || store.url}
-                  href={store.url || "#"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="h-full bg-surface border border-line rounded-sm overflow-hidden hover:border-terracotta/50 hover:shadow-card transition-all flex flex-col group"
-                >
-                  {store.cover_photo && <img src={store.cover_photo} alt="Kelsey and Alexis at Griffith Observatory" className="w-full h-36 object-cover object-[65%_45%]" />}
-                  <div className="p-5 flex flex-1 items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 shrink-0 rounded-full bg-cream/40 flex items-center justify-center text-charcoal/80 group-hover:text-action transition-colors">
-                      <ShoppingBag size={18} />
-                    </div>
-                    <div>
-                      <h4 className="font-serif text-base text-charcoal font-medium group-hover:text-action transition-colors">
-                        {store.name}
-                      </h4>
-                      {store.guest_note && <p className="text-copy text-muted my-2 leading-relaxed">{store.guest_note}</p>}
-                      <span className="text-label font-sans uppercase tracking-label text-muted">
-                        View Complete Registry
-                      </span>
-                    </div>
-                  </div>
-                  <ExternalLink size={14} className="shrink-0 text-muted group-hover:text-action group-hover:translate-x-0.5 transition-all" />
-                  </div>
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
+        {itemsList.length > 0 && filteredItems.length === 0 && <p role="status" className="text-center text-muted">No gifts found in this category.</p>}
 
         {/* Footer Alternative Link */}
         <div className="pt-8 border-t border-line text-center">
