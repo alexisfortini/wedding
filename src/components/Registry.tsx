@@ -17,13 +17,11 @@ export default function Registry() {
   const [imagesConfig, setImagesConfig] = useState(imagesConfigDefault);
   const [fundStatus, setFundStatus] = useState<string | null>("Loading gift total…");
   const [totalRaised, setTotalRaised] = useState<number>(0);
-  const [targetAmount, setTargetAmount] = useState<number>(5000);
   const [registryLoaded, setRegistryLoaded] = useState(false);
 
   const loadContributions = useCallback(() => {
     mockDatabase.getFundContributions().then((res) => {
       setTotalRaised(res.totalRaised || 0);
-      setTargetAmount(res.targetAmount);
       setFundStatus(null);
     }).catch(() => setFundStatus("Gift total is temporarily unavailable."));
   }, []);
@@ -53,13 +51,13 @@ export default function Registry() {
     return rawStores.filter((store: any) => store.enabled !== false);
   }, [rawStores]);
 
-  const isStoreSectionEnabled = itemsList.length > 0 || storesList.length > 0;
+  const isStoreSectionEnabled = Boolean(!config.hide_registry_items && (itemsList.length > 0 || storesList.length > 0));
 
   const mainCards = config.main_cards || (registryConfigDefault as any).main_cards || {};
   const fundCard = mainCards.cash_fund || mainCards.honeymoon || {
     title: "Honeymoon Fund",
     description: "Contribute directly toward our honeymoon adventures via Venmo or Zelle.",
-    button_text: "Contribute via Venmo or Zelle"
+    button_text: "Contribute to Honeymoon Fund"
   };
   const storeCard = mainCards.store || {
     title: "Gift Registry",
@@ -155,25 +153,6 @@ export default function Registry() {
                     </div>
                     <div className="text-label uppercase tracking-label text-cream/90 mt-1.5">
                       {fundStatus || "Contributed So Far"}
-                    </div>
-
-                    <div hidden={!!fundStatus} className="mt-5">
-                      <div className="flex justify-between text-label text-cream/90 mb-1.5">
-                        <span>Progress</span>
-                        <span>
-                          {targetAmount > 0
-                            ? `${Math.min(Math.round((totalRaised / targetAmount) * 100), 100)}% of $${targetAmount.toLocaleString()} Goal`
-                            : `$${totalRaised.toLocaleString()} Raised`}
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 bg-cream/20 rounded-full overflow-hidden">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${targetAmount > 0 ? Math.min((totalRaised / targetAmount) * 100, 100) : 100}%` }}
-                          transition={{ duration: 1.2, ease: "easeOut" }}
-                          className="h-full bg-terracotta rounded-full"
-                        />
-                      </div>
                     </div>
                   </div>
                 </div>

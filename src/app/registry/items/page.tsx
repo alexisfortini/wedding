@@ -156,6 +156,7 @@ export default function RegistryItemsPage() {
     description: "Browse curated items for our home and adventures together."
   };
   const myRegistryUrl = config.purchase_sync?.myregistry_url || config.purchase_sync?.canonical_url || "";
+  const isItemsHidden = Boolean(config.hide_registry || config.hide_registry_items);
 
   return (
     <main className="min-h-screen bg-cream text-charcoal py-8 md:py-12 px-4 sm:px-6 md:px-12">
@@ -172,29 +173,31 @@ export default function RegistryItemsPage() {
               <span>Back to Wedding Site</span>
             </Link>
 
-            <div className="flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                onClick={() => setShowShippingModal(true)}
-                className="inline-flex items-center gap-1.5 text-xs uppercase tracking-label text-charcoal hover:text-action font-semibold cursor-pointer px-3 py-1.5 bg-surface border border-line rounded-full shadow-2xs transition-colors"
-              >
-                <MapPin size={13} className="text-action" />
-                <span>Shipping Info</span>
-              </button>
-
-              {myRegistryUrl && (
-                <a
-                  href={myRegistryUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => { clickedRegistryRef.current = true; }}
-                  className="inline-flex items-center gap-1.5 text-xs uppercase tracking-label text-action hover:underline font-semibold"
+            {!isItemsHidden && (
+              <div className="flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => setShowShippingModal(true)}
+                  className="inline-flex items-center gap-1.5 text-xs uppercase tracking-label text-charcoal hover:text-action font-semibold cursor-pointer px-3 py-1.5 bg-surface border border-line rounded-full shadow-2xs transition-colors"
                 >
-                  <span>View Full Registry on MyRegistry</span>
-                  <ExternalLink size={13} />
-                </a>
-              )}
-            </div>
+                  <MapPin size={13} className="text-action" />
+                  <span>Shipping Info</span>
+                </button>
+
+                {myRegistryUrl && (
+                  <a
+                    href={myRegistryUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => { clickedRegistryRef.current = true; }}
+                    className="inline-flex items-center gap-1.5 text-xs uppercase tracking-label text-action hover:underline font-semibold"
+                  >
+                    <span>View Full Registry on MyRegistry</span>
+                    <ExternalLink size={13} />
+                  </a>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="text-center max-w-2xl mx-auto space-y-3">
@@ -212,6 +215,38 @@ export default function RegistryItemsPage() {
         </div>
 
         {loadError && <p role="alert" className="text-center text-danger">{loadError}</p>}
+
+        {loaded && isItemsHidden ? (
+          <div className="max-w-xl mx-auto text-center py-14 px-6 bg-surface border border-line rounded-sm shadow-card space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-full bg-cream flex items-center justify-center text-action border border-line">
+              <Gift size={22} />
+            </div>
+            <h2 className="text-2xl md:text-3xl font-serif text-charcoal text-balance">
+              {config.coming_soon_title || "Gift Registry Coming Soon"}
+            </h2>
+            <p className="text-copy font-sans text-charcoal/80 leading-relaxed max-w-md mx-auto">
+              {config.coming_soon_message || "We are currently putting the finishing touches on our gift list. Please check back soon!"}
+            </p>
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+              {!config.hide_registry && (
+                <Link
+                  href="/registry/fund"
+                  className="px-5 py-3 bg-action text-cream text-xs uppercase tracking-label font-semibold rounded-sm hover:bg-action-hover transition-colors inline-flex items-center gap-2"
+                >
+                  <span>Contribute to Honeymoon Fund</span>
+                  <ArrowRight size={13} />
+                </Link>
+              )}
+              <Link
+                href="/#registry"
+                className="px-5 py-3 border border-line text-charcoal text-xs uppercase tracking-label font-semibold rounded-sm hover:bg-cream/50 transition-colors"
+              >
+                Return to Wedding Site
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <>
         {loaded && <p className="text-center text-sm text-muted">{totalItemsCount} gift ideas · {purchasedItemsCount} claimed</p>}
 
         <p className="font-sans text-copy text-charcoal/80 text-center max-w-2xl mx-auto">
@@ -431,6 +466,8 @@ export default function RegistryItemsPage() {
             </Link>
           </p>
         </div>
+          </>
+        )}
 
       </div>
 

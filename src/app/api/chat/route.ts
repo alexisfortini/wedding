@@ -72,34 +72,43 @@ function renderSystemPrompt(generalConfig: any, faqConfig: any, travelConfig: an
     .join('\n');
 
   // Registry & Honeymoon Fund
-  const fundObj = (registryConfig as any).cash_fund || (registryConfig as any).honeymoon_fund;
-  let fundText = '';
-  if (fundObj) {
-    const parts = [
-      `- ${fundObj.title || 'Honeymoon Fund'}: ${fundObj.description || ''}`,
-      fundObj.venmo_handle ? `Venmo Handle: ${fundObj.venmo_handle}` : '',
-      fundObj.zelle_recipient ? `Zelle Recipient: ${fundObj.zelle_recipient}` : '',
-      fundObj.zelle_email ? `Zelle Email: ${fundObj.zelle_email}` : '',
-      fundObj.zelle_phone ? `Zelle Phone: ${fundObj.zelle_phone}` : '',
-      'Honeymoon Fund Page (0% fee via Venmo or Zelle with live progress bar): /registry/fund',
-    ].filter(Boolean);
-    fundText = parts.join(' | ');
+  let registryText = '';
+  if ((registryConfig as any).hide_registry) {
+    registryText = 'Our registry and honeymoon fund are coming soon — please check back shortly!';
+  } else {
+    const fundObj = (registryConfig as any).cash_fund || (registryConfig as any).honeymoon_fund;
+    let fundText = '';
+    if (fundObj && fundObj.enabled !== false) {
+      const parts = [
+        `- ${fundObj.title || 'Honeymoon Fund'}: ${fundObj.description || ''}`,
+        fundObj.venmo_handle ? `Venmo Handle (0% fee): ${fundObj.venmo_handle}` : '',
+        fundObj.zelle_recipient ? `Zelle Recipient (0% fee): ${fundObj.zelle_recipient}` : '',
+        fundObj.zelle_email ? `Zelle Email: ${fundObj.zelle_email}` : '',
+        fundObj.zelle_phone ? `Zelle Phone: ${fundObj.zelle_phone}` : '',
+        'Honeymoon Fund Page (0% fee via Venmo or Zelle with live total): /registry/fund',
+      ].filter(Boolean);
+      fundText = parts.join(' | ');
+    }
+    if ((registryConfig as any).hide_registry_items) {
+      registryText = [fundText, 'Physical gift registry items are temporarily hidden while we finalize details.'].filter(Boolean).join('\n');
+    } else {
+      const myRegistryUrl =
+        (registryConfig as any).purchase_sync?.myregistry_url ||
+        (registryConfig as any).purchase_sync?.canonical_url ||
+        '';
+      const registryOverview = [
+        '- Guests can browse all registry gifts on the wedding website (/registry/items) or directly on our unified MyRegistry page' + (myRegistryUrl ? `: ${myRegistryUrl}` : '.'),
+      ].join('\n');
+      const registryItemsText = ((registryConfig as any).items || [])
+        .filter((r: any) => r.enabled !== false)
+        .map((r: any) => {
+          const link = r.store_url || r.item_url || r.url;
+          return `- ${r.title}${r.price ? ` (${r.price})` : ''} from ${r.store_name || r.store || 'Registry'}: ${r.description || ''}${link ? ' (Link: ' + link + ')' : ''}`;
+        })
+        .join('\n');
+      registryText = [fundText, registryOverview, registryItemsText].filter(Boolean).join('\n');
+    }
   }
-  const myRegistryUrl =
-    (registryConfig as any).purchase_sync?.myregistry_url ||
-    (registryConfig as any).purchase_sync?.canonical_url ||
-    '';
-  const registryOverview = [
-    '- Guests can browse all registry gifts on the wedding website (/registry/items) or directly on our unified MyRegistry page' + (myRegistryUrl ? `: ${myRegistryUrl}` : '.'),
-  ].join('\n');
-  const registryItemsText = ((registryConfig as any).items || [])
-    .filter((r: any) => r.enabled !== false)
-    .map((r: any) => {
-      const link = r.store_url || r.item_url || r.url;
-      return `- ${r.title}${r.price ? ` (${r.price})` : ''} from ${r.store_name || r.store || 'Registry'}: ${r.description || ''}${link ? ' (Link: ' + link + ')' : ''}`;
-    })
-    .join('\n');
-  const registryText = [fundText, registryOverview, registryItemsText].filter(Boolean).join('\n');
 
   // DJ Lineup
   const djText = (djConfig.events as any[])
@@ -150,7 +159,7 @@ ${djText}
 2. Keep responses brief but incredibly warm and helpful. Use emojis sparingly.
 3. If asked about weather, ALWAYS use the getLiveWeather tool to check real API forecast data.
 4. For personal invitations, household details, or RSVP status, direct guests to the Response section on this website. You cannot access guest records.
-5. For registry and gift questions, let guests know they can contribute to our Honeymoon Fund directly via Venmo or Zelle (with instant live progress tracking on our site), or browse our curated physical registry items. Share the exact handles and details provided above.
+5. For registry and gift questions, let guests know they can contribute to our Honeymoon Fund directly via fee-free Venmo or Zelle on /registry/fund, or browse our curated physical registry items (unless hidden above). Share the exact handles and details provided above without citing any fundraising goal.
 `;
 }
 

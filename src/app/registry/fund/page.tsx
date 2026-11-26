@@ -17,7 +17,6 @@ export default function HoneymoonFundPage() {
   const [config, setConfig] = useState<any>(defaultRegistryConfig);
   const [fundStatus, setFundStatus] = useState<string | null>("Loading gift total…");
   const [totalRaised, setTotalRaised] = useState<number>(0);
-  const [targetAmount, setTargetAmount] = useState<number>(5000);
   const [activeTab, setActiveTab] = useState<"venmo" | "zelle">("venmo");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -36,7 +35,6 @@ export default function HoneymoonFundPage() {
   const loadContributions = useCallback(() => {
     mockDatabase.getFundContributions().then((res) => {
       setTotalRaised(res.totalRaised || 0);
-      setTargetAmount(res.targetAmount);
       setFundStatus(null);
     }).catch(() => setFundStatus("Gift total is temporarily unavailable."));
   }, []);
@@ -120,8 +118,7 @@ export default function HoneymoonFundPage() {
   const zelleEmail = (cashFund.zelle_email || (zelleRecipient.includes("@") ? zelleRecipient : "axs.fortini@gmail.com")).trim();
   const zellePhone = (cashFund.zelle_phone || "425-283-7699").trim();
   const venmoDeepLink = `https://venmo.com/?txn=pay&recipients=${encodeURIComponent(cleanVenmoHandle)}&note=Honeymoon%20Fund`;
-
-  const progressPercent = targetAmount > 0 ? Math.min(Math.round((totalRaised / targetAmount) * 100), 100) : 0;
+  const showGiftLink = !config.hide_registry && !config.hide_registry_items;
 
   return (
     <main className="min-h-screen bg-cream text-charcoal py-12 md:py-20 px-4 sm:px-6 md:px-12">
@@ -162,21 +159,6 @@ export default function HoneymoonFundPage() {
           <div className="text-xs uppercase tracking-label text-muted mt-1.5">
             {fundStatus || "Contributed So Far"}
           </div>
-
-          <div hidden={!!fundStatus} className="mt-5 pt-5 border-t border-line max-w-md mx-auto">
-            <div className="flex justify-between text-xs text-charcoal/80 mb-1.5 font-medium">
-              <span>Goal: ${(targetAmount || 5000).toLocaleString()}</span>
-              <span>{progressPercent}% Funded</span>
-            </div>
-            <div className="w-full h-2 bg-cream/70 rounded-full overflow-hidden border border-line">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${progressPercent}%` }}
-                transition={{ duration: 1.2, ease: "easeOut" }}
-                className="h-full bg-terracotta rounded-full"
-              />
-            </div>
-          </div>
         </div>
 
         {copyError && <p role="alert" className="text-copy font-sans text-danger">{copyError}</p>}
@@ -191,7 +173,10 @@ export default function HoneymoonFundPage() {
             <div className="bg-cream/40 border-b border-line p-1.5 flex gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => setActiveTab("venmo")}
+                onClick={() => {
+                  setActiveTab("venmo");
+                  setReportMethod("venmo");
+                }}
                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-sm text-xs font-sans uppercase tracking-label transition-all cursor-pointer ${
                   activeTab === "venmo"
                     ? "bg-surface text-charcoal shadow-card border border-line font-semibold"
@@ -204,7 +189,10 @@ export default function HoneymoonFundPage() {
 
               <button
                 type="button"
-                onClick={() => setActiveTab("zelle")}
+                onClick={() => {
+                  setActiveTab("zelle");
+                  setReportMethod("zelle");
+                }}
                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-sm text-xs font-sans uppercase tracking-label transition-all cursor-pointer ${
                   activeTab === "zelle"
                     ? "bg-surface text-charcoal shadow-card border border-line font-semibold"
@@ -559,18 +547,20 @@ export default function HoneymoonFundPage() {
         </div>
 
         {/* Footer Alternative Link */}
-        <div className="pt-8 border-t border-line text-center">
-          <p className="text-copy font-sans text-charcoal/80">
-            Looking for our curated home & physical gift registry?{" "}
-            <Link
-              href="/registry/items"
-              className="font-semibold text-action hover:underline inline-flex items-center gap-1"
-            >
-              <span>View Registry Items</span>
-              <ArrowRight size={13} />
-            </Link>
-          </p>
-        </div>
+        {showGiftLink && (
+          <div className="pt-8 border-t border-line text-center">
+            <p className="text-copy font-sans text-charcoal/80">
+              Looking for our curated home &amp; physical gift registry?{" "}
+              <Link
+                href="/registry/items"
+                className="font-semibold text-action hover:underline inline-flex items-center gap-1"
+              >
+                <span>View Registry Items</span>
+                <ArrowRight size={13} />
+              </Link>
+            </p>
+          </div>
+        )}
 
       </div>
     </main>

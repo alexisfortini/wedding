@@ -65,10 +65,9 @@ export async function GET(req: Request) {
     ]);
     const fund = (registry?.value ?? defaultRegistryConfig).cash_fund ?? {};
     const initialRaised = Number(fund.initial_raised ?? 0);
-    const targetAmount = Number(fund.target_amount ?? 5000);
     const cents = contributions.filter(c => c.isPublic && c.isVerified).reduce((total, c) => total + Math.round(c.amount * 100), 0);
     return Response.json({ success: true, contributions: admin ? contributions : [],
-      totalRaised: (Math.round(initialRaised * 100) + cents) / 100, initialRaised, targetAmount,
+      totalRaised: (Math.round(initialRaised * 100) + cents) / 100, initialRaised,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return apiFailure(error); }
 }

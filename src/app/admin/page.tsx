@@ -567,6 +567,7 @@ export default function AdminPage() {
         setFundContributions(prev =>
           prev.map(c => c.id === item.id ? { ...c, isVerified: !c.isVerified } : c)
         );
+        loadFundContributions();
       } else {
         alert("Failed to update status: " + (data.error || "Unknown error"));
       }
@@ -1913,20 +1914,31 @@ export default function AdminPage() {
         <Link href="/admin/registry" className="inline-flex p-3 bg-action text-cream rounded-sm">Open MyRegistry Sync &amp; Gift Reports</Link>
         {/* General Section Settings */}
         <div className="bg-cream/15 border border-sage/15 p-5 rounded-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-sage/15 pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sage/15 pb-2">
             <h3 className="text-sm font-serif font-semibold text-charcoal uppercase tracking-wider">1. Main Registry Header & Visibility</h3>
-            <label className="flex items-center gap-2 text-xs font-sans text-amber-900 bg-amber-50 border border-amber-300 px-3.5 py-1.5 rounded cursor-pointer font-semibold shadow-2xs">
-              <input
-                type="checkbox"
-                checked={Boolean(tempConfigData.hide_registry)}
-                onChange={e => updateField("hide_registry", e.target.checked)}
-                className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
-              />
-              <span>Hide Registry (Shows "Coming Soon" card)</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-xs font-sans text-amber-900 bg-amber-50 border border-amber-300 px-3 py-1.5 rounded cursor-pointer font-semibold shadow-2xs">
+                <input
+                  type="checkbox"
+                  checked={Boolean(tempConfigData.hide_registry_items)}
+                  onChange={e => updateField("hide_registry_items", e.target.checked)}
+                  className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                />
+                <span>Hide Registry Items Only</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs font-sans text-amber-900 bg-amber-50 border border-amber-300 px-3 py-1.5 rounded cursor-pointer font-semibold shadow-2xs">
+                <input
+                  type="checkbox"
+                  checked={Boolean(tempConfigData.hide_registry)}
+                  onChange={e => updateField("hide_registry", e.target.checked)}
+                  className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                />
+                <span>Hide Entire Registry (Shows "Coming Soon")</span>
+              </label>
+            </div>
           </div>
 
-          {tempConfigData.hide_registry && (
+          {(tempConfigData.hide_registry || tempConfigData.hide_registry_items) && (
             <div className="bg-amber-50/70 border border-amber-200 p-4 rounded-sm space-y-3">
               <span className="text-[10px] uppercase tracking-wider text-amber-900 font-semibold block">Coming Soon Card Settings (Displayed on website)</span>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -2032,9 +2044,9 @@ export default function AdminPage() {
         <div className="bg-cream/15 border border-sage/15 p-5 rounded-sm space-y-4">
           <div className="flex items-center justify-between border-b border-sage/15 pb-2">
             <div>
-              <h3 className="text-sm font-serif font-semibold text-charcoal uppercase tracking-wider">2. Honeymoon Fund Settings (Venmo, Zelle & Goal Progress)</h3>
+              <h3 className="text-sm font-serif font-semibold text-charcoal uppercase tracking-wider">2. Honeymoon Fund Settings (Venmo &amp; Zelle)</h3>
               <p className="text-[11px] text-charcoal/50 mt-0.5 font-sans">
-                Configure your Venmo handle, QR code, Zelle details, fundraising goal, and baseline contributions.
+                Configure your Venmo handle, QR code, Zelle details, and baseline contributions.
               </p>
             </div>
             <label className="flex items-center gap-2 text-xs font-sans text-charcoal/70 cursor-pointer">
@@ -2066,7 +2078,7 @@ export default function AdminPage() {
                 value={cashFund.subtitle || ""}
                 onChange={e => updateCashFundField("subtitle", e.target.value)}
                 className="w-full border border-sage/25 p-1.5 bg-white text-xs outline-none focus:border-sage rounded-sm"
-                placeholder="Contribute directly toward our honeymoon adventures via Venmo or Zelle."
+                placeholder="Contribute directly toward our honeymoon adventures."
               />
             </div>
             <div>
@@ -2081,34 +2093,19 @@ export default function AdminPage() {
             </div>
           </div>
 
-          {/* Goal & Baseline Amounts */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-white/70 p-3.5 border border-sage/15 rounded-sm">
-            <div>
-              <label className="block text-[9px] uppercase tracking-widest text-terracotta mb-1 font-semibold">Target Goal Amount ($ USD)</label>
-              <input
-                type="number"
-                min="0"
-                step="50"
-                value={cashFund.target_amount !== undefined ? cashFund.target_amount : 5000}
-                onChange={e => updateCashFundField("target_amount", parseFloat(e.target.value) || 0)}
-                className="w-full border border-sage/25 p-1.5 bg-white text-xs outline-none focus:border-terracotta rounded-sm"
-                placeholder="5000"
-              />
-              <span className="text-[9px] text-charcoal/40 italic block mt-1">Goal amount used for the public progress percentage bar.</span>
-            </div>
-            <div>
-              <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Initial Baseline Raised ($ USD)</label>
-              <input
-                type="number"
-                min="0"
-                step="50"
-                value={cashFund.initial_raised !== undefined ? cashFund.initial_raised : 0}
-                onChange={e => updateCashFundField("initial_raised", parseFloat(e.target.value) || 0)}
-                className="w-full border border-sage/25 p-1.5 bg-white text-xs outline-none focus:border-sage rounded-sm"
-                placeholder="0"
-              />
-              <span className="text-[9px] text-charcoal/40 italic block mt-1">Starting baseline added to guest self-reported contributions.</span>
-            </div>
+          {/* Initial Baseline Amount */}
+          <div className="bg-white/70 p-3.5 border border-sage/15 rounded-sm">
+            <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Initial Baseline Raised ($ USD)</label>
+            <input
+              type="number"
+              min="0"
+              step="50"
+              value={cashFund.initial_raised !== undefined ? cashFund.initial_raised : 0}
+              onChange={e => updateCashFundField("initial_raised", parseFloat(e.target.value) || 0)}
+              className="w-full max-w-xs border border-sage/25 p-1.5 bg-white text-xs outline-none focus:border-sage rounded-sm"
+              placeholder="0"
+            />
+            <span className="text-[9px] text-charcoal/40 italic block mt-1">Starting baseline added to verified guest contributions.</span>
           </div>
 
           {/* Venmo Configuration */}
@@ -2246,7 +2243,7 @@ export default function AdminPage() {
           </div>
 
           {/* Quick Metrics Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="bg-white border border-sage/20 p-3 rounded-sm">
               <span className="text-[9px] uppercase tracking-wider text-charcoal/50 font-semibold block">Total Raised Live</span>
               <span className="text-lg font-serif font-bold text-terracotta">
@@ -2254,15 +2251,6 @@ export default function AdminPage() {
               </span>
               <span className="text-[9px] text-charcoal/40 block mt-0.5 font-sans">
                 Baseline (${(cashFund.initial_raised ?? 0).toLocaleString()}) + verified gifts
-              </span>
-            </div>
-            <div className="bg-white border border-sage/20 p-3 rounded-sm">
-              <span className="text-[9px] uppercase tracking-wider text-charcoal/50 font-semibold block">Target Goal</span>
-              <span className="text-lg font-serif font-bold text-charcoal">
-                ${(cashFund.target_amount || 5000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-              <span className="text-[9px] text-emerald-600 font-semibold block mt-0.5 font-sans">
-                {Math.min(100, Math.round((fundTotalRaised / (cashFund.target_amount || 5000)) * 100))}% of goal reached
               </span>
             </div>
             <div className="bg-white border border-sage/20 p-3 rounded-sm">

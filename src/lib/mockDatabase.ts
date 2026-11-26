@@ -278,12 +278,12 @@ export const mockDatabase = {
     if (key === "registry" && "revision" in data) registryRevisions.set(passcode, data.revision);
   },
 
-  getFundContributions: async (): Promise<{ contributions: FundContribution[]; totalRaised: number; targetAmount: number; initialRaised: number }> => {
+  getFundContributions: async (): Promise<{ contributions: FundContribution[]; totalRaised: number; initialRaised: number }> => {
     const passcode = typeof window !== "undefined" ? sessionStorage.getItem("wedding_admin_passcode") || "" : "";
     const res = await fetch("/api/fund-contributions", { headers: passcode ? { "x-admin-passcode": passcode } : {}, cache: "no-store", signal: AbortSignal.timeout(15000) });
     const data = await res.json();
     if (!res.ok || !data.success) throw new Error(data.error || "Gift totals are temporarily unavailable.");
-    return { contributions: data.contributions ?? [], totalRaised: data.totalRaised, targetAmount: data.targetAmount, initialRaised: data.initialRaised };
+    return { contributions: data.contributions ?? [], totalRaised: data.totalRaised, initialRaised: data.initialRaised };
   },
 
   addFundContribution: async (contribution: { id?: string; guestName: string; amount: number; paymentMethod: 'venmo' | 'zelle' | 'cash'; note?: string }): Promise<FundContribution> => {
