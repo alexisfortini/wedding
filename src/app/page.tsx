@@ -25,10 +25,33 @@ export default function Home() {
     mockDatabase.getSiteConfig("admin", adminConfigDefault).then(setConfig);
   }, []);
 
-  // Disable browser automatic scroll restoration and force top scroll on mount & guest grant
+  // Disable browser automatic scroll restoration; scroll to target section hash if present, else force top scroll
   useEffect(() => {
     if (typeof window !== "undefined" && "scrollRestoration" in window.history) {
       window.history.scrollRestoration = "manual";
+    }
+
+    const validSections = new Set(["our-story", "weekend", "travel", "registry", "faq", "rsvp"]);
+    const rawHash = typeof window !== "undefined" ? window.location.hash.replace(/^#/, "").toLowerCase() : "";
+    const targetSection = guest && validSections.has(rawHash) ? rawHash : "";
+
+    if (targetSection) {
+      const jump = () => {
+        const el = document.getElementById(targetSection);
+        if (!el) return;
+        const headerHeight = document.querySelector("nav")?.getBoundingClientRect().height ?? 0;
+        window.scrollTo({
+          top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerHeight),
+          behavior: "instant" as ScrollBehavior,
+        });
+      };
+      jump();
+      const t1 = setTimeout(jump, 60);
+      const t2 = setTimeout(jump, 200);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+      };
     }
 
     const resetScroll = () => {

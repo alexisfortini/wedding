@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft, Gift, ExternalLink, Check,
-  Loader2, CheckCircle2, X, ArrowRight
+  Loader2, CheckCircle2, X, ArrowRight, MapPin, Copy
 } from "lucide-react";
 import { giftPrice, giftStatus } from "@/lib/registry";
 import defaultRegistryConfig from "@config/ui/registry.json";
@@ -30,19 +30,48 @@ export default function RegistryItemsPage() {
   const closeClaim = () => { if (!isSubmittingClaim) { setClaimingItem(null); setClaimQuantity(1); setClaimSuccessMessage(null); setClaimError(""); } };
   const dialogRef = useDialog(claimingItem !== null, closeClaim);
 
+  // Shipping & e-gift info modal + MyRegistry return-focus sync tracker
+  const [showShippingModal, setShowShippingModal] = useState(false);
+  const [copiedShippingKey, setCopiedShippingKey] = useState<string | null>(null);
+  const shippingDialogRef = useDialog(showShippingModal, () => setShowShippingModal(false));
+  const clickedRegistryRef = useRef(false);
+
+  const handleCopyShipping = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedShippingKey(key);
+      setTimeout(() => setCopiedShippingKey(null), 2000);
+    } catch {
+      // ignore if clipboard blocked
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    const refresh = async () => {
+    const refresh = async (forceFresh = false) => {
       try {
-        const response = await fetch("/api/registry", { cache: "no-store", signal: AbortSignal.timeout(15000) });
+        const url = forceFresh ? "/api/registry?fresh=1" : "/api/registry";
+        const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(15000) });
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error("Unable to check the registry. Please refresh or visit a store registry.");
         if (active) { setConfig(data.value); setLoaded(true); setLoadError(""); }
       } catch (error) { if (active) setLoadError(error instanceof Error ? error.message : "Unable to check the registry."); }
     };
-    refresh();
-    const timer = window.setInterval(refresh, 60000);
-    window.addEventListener("focus", refresh);
+    const handleReturnFocus = () => {
+      const wantFresh = clickedRegistryRef.current;
+      clickedRegistryRef.current = false;
+      refresh(wantFresh);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible" && clickedRegistryRef.current) {
+        clickedRegistryRef.current = false;
+        refresh(true);
+      }
+    };
+    refresh(false);
+    const timer = window.setInterval(() => refresh(false), 60000);
+    window.addEventListener("focus", handleReturnFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
 
     // Auto pre-fill guest name if session exists
     try {
@@ -56,7 +85,12 @@ export default function RegistryItemsPage() {
     } catch {
       // ignore
     }
-    return () => { active = false; clearInterval(timer); window.removeEventListener("focus", refresh); };
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", handleReturnFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, []);
 
   const handleConfirmClaim = async () => {
@@ -138,17 +172,29 @@ export default function RegistryItemsPage() {
               <span>Back to Wedding Site</span>
             </Link>
 
-            {myRegistryUrl && (
-              <a
-                href={myRegistryUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs uppercase tracking-label text-action hover:underline font-semibold"
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setShowShippingModal(true)}
+                className="inline-flex items-center gap-1.5 text-xs uppercase tracking-label text-charcoal hover:text-action font-semibold cursor-pointer px-3 py-1.5 bg-surface border border-line rounded-full shadow-2xs transition-colors"
               >
-                <span>View Full Registry on MyRegistry</span>
-                <ExternalLink size={13} />
-              </a>
-            )}
+                <MapPin size={13} className="text-action" />
+                <span>Shipping Info</span>
+              </button>
+
+              {myRegistryUrl && (
+                <a
+                  href={myRegistryUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => { clickedRegistryRef.current = true; }}
+                  className="inline-flex items-center gap-1.5 text-xs uppercase tracking-label text-action hover:underline font-semibold"
+                >
+                  <span>View Full Registry on MyRegistry</span>
+                  <ExternalLink size={13} />
+                </a>
+              )}
+            </div>
           </div>
 
           <div className="text-center max-w-2xl mx-auto space-y-3">
@@ -324,6 +370,7 @@ export default function RegistryItemsPage() {
                               href={registryLink}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={() => { clickedRegistryRef.current = true; }}
                               className="flex-1 basis-32 min-h-11 py-2 font-sans text-label uppercase tracking-normal bg-action text-cream px-3 rounded-sm hover:bg-action-hover transition-colors font-semibold text-center flex items-center justify-center gap-1.5 shadow-card group/btn whitespace-nowrap"
                             >
                               <span>{status === "unavailable" ? "Check Registry" : "Buy on Registry"}</span>
@@ -337,7 +384,7 @@ export default function RegistryItemsPage() {
                                 setClaimingItem(item);
                               }}
                               className="flex-1 basis-32 min-h-11 py-2 font-sans text-label uppercase tracking-normal bg-cream/30 hover:bg-cream/80 text-charcoal border border-line px-3 rounded-sm transition-colors font-semibold whitespace-nowrap cursor-pointer flex items-center justify-center"
-                              title="Let us know you purchased this so others don't buy duplicate gifts"
+                              title="Only needed if you bought directly from a store without marking it on MyRegistry"
                             >
                               I Bought This
                             </button>
@@ -348,9 +395,10 @@ export default function RegistryItemsPage() {
                                 href={productLink}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-caption text-muted hover:text-charcoal underline underline-offset-2 transition-colors font-sans"
+                                className="text-caption text-muted hover:text-charcoal underline underline-offset-2 transition-colors font-sans inline-flex items-center gap-1"
                               >
-                                View product specs & photos
+                                <span>View directly at {storeName}</span>
+                                <ExternalLink size={10} />
                               </a>
                             </div>
                           )}
@@ -443,9 +491,9 @@ export default function RegistryItemsPage() {
                     <p className="leading-relaxed">
                       Thank you so much! Did you purchase <strong className="font-serif text-lg text-charcoal font-semibold">{claimingItem.title}</strong>?
                     </p>
-                    <p className="text-muted leading-relaxed">
-                      Only confirm after buying your gift. This records your report on our website; purchases made through MyRegistry also update automatically on sync.
-                    </p>
+                    <div className="p-3 bg-cream/50 border border-line rounded-sm text-xs text-charcoal/85 leading-relaxed">
+                      <strong>Already clicked “I Bought This” on MyRegistry?</strong> You’re all set—our website syncs from MyRegistry automatically, so there’s no need to submit here too! Only use this form if you ordered directly on a store website without marking it on MyRegistry.
+                    </div>
 
                     {(() => {
                       const remaining = Math.max(
@@ -523,6 +571,123 @@ export default function RegistryItemsPage() {
                   </div>
                 </>
               )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* SHIPPING & E-GIFT DELIVERY INFO MODAL */}
+      <AnimatePresence>
+        {showShippingModal && (
+          <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain flex min-h-full items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowShippingModal(false)}
+              className="fixed inset-0 bg-charcoal/80 backdrop-blur-md"
+            />
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 15 }}
+              transition={{ duration: 0.25 }}
+              className="relative w-full max-w-md bg-surface border border-line rounded-sm shadow-floating overflow-hidden z-10 p-6 md:p-7 space-y-5 my-auto"
+              ref={shippingDialogRef}
+              tabIndex={-1}
+              aria-label="Shipping and e-gift delivery information"
+              role="dialog"
+              aria-modal="true"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-full bg-cream text-action flex items-center justify-center shrink-0 border border-line">
+                    <MapPin size={16} />
+                  </div>
+                  <div>
+                    <span className="font-sans text-label uppercase tracking-label text-action font-semibold block">Delivery Details</span>
+                    <h4 className="font-serif text-lg text-charcoal">Shipping &amp; E-Gift Info</h4>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowShippingModal(false)}
+                  aria-label="Close shipping information"
+                  className="text-muted hover:text-charcoal p-2 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="space-y-4 text-copy font-sans text-charcoal/85">
+                <p className="text-xs text-muted leading-relaxed">
+                  Since we’re celebrating in the desert in Indio, please have physical gifts shipped directly to our home in Mountain View.
+                </p>
+
+                <div className="bg-cream/30 border border-line p-4 rounded-sm space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="block text-label uppercase tracking-label text-muted font-semibold mb-1">Home Shipping Address</span>
+                      <p className="font-serif text-base text-charcoal leading-snug">
+                        Alexis Fortini &amp; Kelsey Hartfelder<br />
+                        1720 Villa St Apt 170<br />
+                        Mountain View, CA 94041
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyShipping("Alexis Fortini\n1720 Villa St Apt 170\nMountain View, CA 94041", "address")}
+                      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-sans font-medium rounded-sm bg-surface border border-line text-charcoal hover:bg-cream/50 transition-colors cursor-pointer"
+                    >
+                      {copiedShippingKey === "address" ? (
+                        <>
+                          <Check size={13} className="text-success" />
+                          <span className="text-success font-semibold">Copied!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={13} />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-cream/30 border border-line p-4 rounded-sm flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="block text-label uppercase tracking-label text-muted font-semibold mb-0.5">Digital Gift Card Email</span>
+                    <span className="font-sans text-sm font-semibold text-charcoal truncate block">axs.fortini@gmail.com</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyShipping("axs.fortini@gmail.com", "email")}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-sans font-medium rounded-sm bg-surface border border-line text-charcoal hover:bg-cream/50 transition-colors cursor-pointer"
+                  >
+                    {copiedShippingKey === "email" ? (
+                      <>
+                        <Check size={13} className="text-success" />
+                        <span className="text-success font-semibold">Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={13} />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-1 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowShippingModal(false)}
+                  className="px-5 py-2.5 bg-action text-cream text-label uppercase tracking-label font-semibold rounded-sm hover:bg-action-hover transition-colors cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
             </motion.div>
           </div>
         )}

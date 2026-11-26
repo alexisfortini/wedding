@@ -22,15 +22,19 @@ export default function GuestGate({ onAccessGranted }: GuestGateProps) {
     mockDatabase.getSiteConfig("general", generalConfigDefault).then(setConfig);
   }, []);
 
-  const grantAccess = (guestData: any) => {
+  const grantAccess = (guestData: any, preserveSectionHash = false) => {
     if (typeof window !== "undefined" && "scrollRestoration" in window.history) {
       window.history.scrollRestoration = "manual";
     }
-    window.scrollTo(0, 0);
-    document.body.scrollTop = 0;
-    document.documentElement.scrollTop = 0;
-    if (window.location.hash) {
-      history.replaceState(null, "", window.location.pathname);
+    const validHashes = new Set(["#our-story", "#weekend", "#travel", "#registry", "#faq", "#rsvp"]);
+    const currentHash = typeof window !== "undefined" ? window.location.hash.toLowerCase() : "";
+    if (!preserveSectionHash || !validHashes.has(currentHash)) {
+      window.scrollTo(0, 0);
+      document.body.scrollTop = 0;
+      document.documentElement.scrollTop = 0;
+      if (window.location.hash) {
+        history.replaceState(null, "", window.location.pathname);
+      }
     }
     onAccessGranted(guestData);
   };
@@ -57,7 +61,7 @@ export default function GuestGate({ onAccessGranted }: GuestGateProps) {
         }
         const data = await lookupGuest({ id: saved.id }, controller.signal);
         if (cancelled) return;
-        if (data) { rememberGuest(data); grantAccess(data); }
+        if (data) { rememberGuest(data); grantAccess(data, true); }
         else localStorage.removeItem("wedding_guest");
       } catch (error) {
         if (!cancelled && !(error instanceof SyntaxError)) setError("We couldn't reopen your invitation. Your name is filled in below so you can retry.");

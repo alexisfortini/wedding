@@ -81,7 +81,7 @@ function renderSystemPrompt(generalConfig: any, faqConfig: any, travelConfig: an
       fundObj.zelle_recipient ? `Zelle Recipient: ${fundObj.zelle_recipient}` : '',
       fundObj.zelle_email ? `Zelle Email: ${fundObj.zelle_email}` : '',
       fundObj.zelle_phone ? `Zelle Phone: ${fundObj.zelle_phone}` : '',
-      fundObj.payment_url ? `Payment Link: ${fundObj.payment_url}` : '',
+      'Honeymoon Fund Page (0% fee via Venmo or Zelle with live progress bar): /registry/fund',
     ].filter(Boolean);
     fundText = parts.join(' | ');
   }

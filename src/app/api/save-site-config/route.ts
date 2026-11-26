@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiFailure, ApiError, requireAdmin, serverDatabase } from "@/lib/serverDatabase";
+import { apiFailure, requireAdmin, serverDatabase, updateConfig } from "@/lib/serverDatabase";
 
 export async function POST(req: Request) {
   try {
@@ -23,17 +23,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: "Missing key or value" }, { status: 400 });
     }
 
-    // A settings page opened before a guest report must not erase that report.
+    // Registry items & sync state are managed by MyRegistry sync + guest claims; merge UI/fund settings safely without overwriting live items.
     if (key === "registry") {
-      if (typeof expectedRevision !== "string" && expectedRevision !== null) throw new ApiError("Reload registry settings before saving.", 409);
-      const revision = new Date().toISOString();
-      const payload = { key, value, updated_at: revision };
-      const result = expectedRevision === null
-        ? await supabase.from("site_configs").insert(payload).select("key")
-        : await supabase.from("site_configs").update(payload).eq("key", key).eq("updated_at", expectedRevision).select("key");
-      if (result.error?.code === "23505" || (!result.error && !result.data?.length)) throw new ApiError("The registry changed while you were editing. Reload settings before saving so new gift reports are preserved.", 409);
-      if (result.error) throw result.error;
-      return NextResponse.json({ success: true, revision });
+      const updated = await updateConfig(supabase, "registry", value, (saved: any) => ({
+        ...(saved || {}),
+        ...value,
+        items: Array.isArray(saved?.items) ? saved.items : (value?.items ?? []),
+        purchase_sync: {
+          ...(saved?.purchase_sync || {}),
+          ...(value?.purchase_sync || {}),
+          last_attempt_at: saved?.purchase_sync?.last_attempt_at ?? value?.purchase_sync?.last_attempt_at,
+          last_success_at: saved?.purchase_sync?.last_success_at ?? value?.purchase_sync?.last_success_at,
+          synced_count: saved?.purchase_sync?.synced_count ?? value?.purchase_sync?.synced_count,
+          canonical_url: saved?.purchase_sync?.canonical_url ?? value?.purchase_sync?.canonical_url,
+        },
+      }));
+      return NextResponse.json({ success: true, value: updated, revision: new Date().toISOString() });
     }
 
     const { error } = await supabase.from("site_configs").upsert({

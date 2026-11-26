@@ -1,5 +1,5 @@
 import "server-only";
-import type { RegistryGift } from "./registry";
+import { giftPrice, type RegistryGift } from "./registry";
 
 export interface MyRegistrySyncResult {
   registryId: string;
@@ -233,9 +233,98 @@ function parseHtmlCards(
   return gifts;
 }
 
+const AFFILIATE_WRAPPER_HOSTS = [
+  "redirectingat.com",
+  "7eer.net",
+  "goto.target.com",
+  "sjv.io",
+  "jam.awaytravel.com",
+  "pntra.com",
+  "pntrac.com",
+  "pntrs.com",
+  "pxf.io",
+  "ojrq.net",
+  "evyy.net",
+  "linksynergy.com",
+];
+
+function unwrapAffiliateUrl(rawUrl: string): string {
+  const trimmed = (rawUrl || "").trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (AFFILIATE_WRAPPER_HOSTS.some(h => host === h || host.endsWith(`.${h}`))) {
+      const dest =
+        parsed.searchParams.get("url") ||
+        parsed.searchParams.get("u") ||
+        parsed.searchParams.get("murl") ||
+        parsed.searchParams.get("ulp");
+      if (dest && /^https?:\/\//i.test(dest)) {
+        return dest;
+      }
+    }
+    return trimmed;
+  } catch {
+    return trimmed;
+  }
+}
+
+function inferStoreFromUrl(rawUrl: string): string | null {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+    if (!host || host.endsWith("myregistry.com")) return null;
+    for (const [domain, label] of Object.entries(STORE_NAME_MAP)) {
+      if (host === domain || host.endsWith(`.${domain}`)) return label;
+    }
+    const parts = host.split(".");
+    const base = (parts.length >= 2 ? parts[parts.length - 2] : parts[0]).replace(/[-_]+/g, " ");
+    return base ? base.replace(/\b\w/g, c => c.toUpperCase()) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveDirectGiftUrl(giftId: string, timeoutMs = 4000): Promise<string | null> {
+  const fallback = `https://www.myregistry.com/GetLink.ashx?giftId=${giftId}&mr_apsa=1`;
+  try {
+    const res = await fetch(fallback, {
+      method: "GET",
+      redirect: "manual",
+      headers: DEFAULT_HEADERS,
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const loc = res.headers.get("location");
+    if (!loc) return null;
+    const absoluteLoc = loc.startsWith("/") ? `https://www.myregistry.com${loc}` : loc;
+    const unwrapped = unwrapAffiliateUrl(absoluteLoc);
+    return /^https:\/\//i.test(unwrapped) ? unwrapped : null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildKnownDirectUrlMap(items: unknown): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!Array.isArray(items)) return map;
+  for (const item of items) {
+    const syncId = item?.sync_item_id ? String(item.sync_item_id) : "";
+    const url = typeof item?.item_url === "string" ? item.item_url : "";
+    if (syncId && url.startsWith("https://") && !url.includes("myregistry.com/GetLink.ashx")) {
+      const clean = unwrapAffiliateUrl(url);
+      if (clean.startsWith("https://") && !clean.includes("myregistry.com/GetLink.ashx")) {
+        map.set(syncId, clean);
+      }
+    }
+  }
+  return map;
+}
+
 export async function fetchMyRegistryGifts(
   registryUrlOrId: string,
-  timeoutMs = 10000
+  timeoutMs = 10000,
+  knownDirectUrls?: Map<string, string>
 ): Promise<MyRegistrySyncResult> {
   const registryId = extractMyRegistryId(registryUrlOrId);
   if (!registryId) {
@@ -270,11 +359,15 @@ export async function fetchMyRegistryGifts(
     if (!byId.has(key)) byId.set(key, gift);
   }
 
+  const sortSelectMatch = html1.match(/<select[^>]*id=["']ddlListSortMode["'][^>]*>[\s\S]*?<\/select>/i);
+  const activeSortMode =
+    sortSelectMatch?.[0].match(/<option[^>]*value=["'](-?\d+)["'][^>]*selected/i)?.[1] ?? "-1";
+
   let hasMore = html1.includes("lzyGiftNext");
   for (let page = 2; hasMore && page <= 20; page++) {
     const body = new URLSearchParams({
       page: String(page),
-      sortmode: "1",
+      sortmode: activeSortMode,
       categoryId: "-1",
       websiteId: "-1",
       registryId,
@@ -293,7 +386,9 @@ export async function fetchMyRegistryGifts(
       cache: "no-store",
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!resPage.ok) break;
+    if (!resPage.ok) {
+      throw new Error(`MyRegistry page ${page} returned HTTP ${resPage.status}.`);
+    }
     const htmlPage = await resPage.text();
     const pageGifts = parseHtmlCards(htmlPage, registryId, ldMap, syncedAt);
     if (pageGifts.length === 0) break;
@@ -308,6 +403,22 @@ export async function fetchMyRegistryGifts(
   if (items.length === 0) {
     throw new Error("No gifts could be read from MyRegistry. Existing website gifts were preserved.");
   }
+
+  // Unwrap MyRegistry GetLink/affiliate redirects into clean, ad-blocker-safe retail URLs & infer missing store badges
+  await Promise.all(
+    items.map(async (gift) => {
+      const syncId = String((gift as any).sync_item_id || "");
+      if (!syncId) return;
+      const directUrl = knownDirectUrls?.get(syncId) || (await resolveDirectGiftUrl(syncId));
+      if (directUrl) {
+        gift.item_url = directUrl;
+        if (!gift.store_name || gift.store_name === "MyRegistry") {
+          const inferred = inferStoreFromUrl(directUrl);
+          if (inferred) gift.store_name = inferred;
+        }
+      }
+    })
+  );
 
   return { registryId, canonicalUrl, items, syncedAt };
 }
@@ -351,6 +462,16 @@ export function mergeSyncedRegistry(
             ...(prev.purchased_note ? { purchased_note: prev.purchased_note } : {}),
           }),
     };
+  });
+
+  mergedItems.sort((a, b) => {
+    const priceA = giftPrice(a);
+    const priceB = giftPrice(b);
+    if (priceA === null && priceB === null) return (a.title || "").localeCompare(b.title || "");
+    if (priceA === null) return 1;
+    if (priceB === null) return -1;
+    if (priceA !== priceB) return priceA - priceB;
+    return (a.title || "").localeCompare(b.title || "");
   });
 
   const existingSync = savedConfig.purchase_sync || {};

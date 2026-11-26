@@ -2253,7 +2253,7 @@ export default function AdminPage() {
                 ${fundTotalRaised.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
               <span className="text-[9px] text-charcoal/40 block mt-0.5 font-sans">
-                Baseline (${(cashFund.initial_raised || 1450).toLocaleString()}) + verified gifts
+                Baseline (${(cashFund.initial_raised ?? 0).toLocaleString()}) + verified gifts
               </span>
             </div>
             <div className="bg-white border border-sage/20 p-3 rounded-sm">
