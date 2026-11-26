@@ -214,6 +214,10 @@ export default function RegistryItemsPage() {
         {loadError && <p role="alert" className="text-center text-danger">{loadError}</p>}
         {loaded && <p className="text-center text-sm text-muted">{totalItemsCount} gift ideas · {purchasedItemsCount} claimed</p>}
 
+        <p className="font-sans text-copy text-charcoal/80 text-center max-w-2xl mx-auto">
+          <strong>Shipping address:</strong> 1720 Villa St, Apt 170, Mountain View, CA 94041. Please ship gifts to our home rather than the venue.
+        </p>
+
         <p className="font-sans text-copy text-muted text-center max-w-2xl mx-auto">Use <strong>Buy on Registry</strong> to view store options and automatically check off your gift on MyRegistry. If you buy directly from a store website, tap <strong>I Bought This</strong> so no one orders a duplicate. Prices and availability are confirmed at checkout.</p>
 
         {/* Category Filters */}
