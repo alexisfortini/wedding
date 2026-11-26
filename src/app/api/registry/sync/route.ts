@@ -1,60 +1,125 @@
 import { z } from "zod";
 import defaults from "@config/ui/registry.json";
-import { apiFailure, ApiError, readConfig, requireAdmin, serverDatabase, updateConfig } from "@/lib/serverDatabase";
-import type { RegistryGift, RegistryStore } from "@/lib/registry";
+import { apiFailure, ApiError, isAdminRequest, readConfig, requireAdmin, serverDatabase, updateConfig } from "@/lib/serverDatabase";
+import { extractMyRegistryId, fetchMyRegistryGifts, mergeSyncedRegistry } from "@/lib/myregistrySync";
 
-const observation = z.object({
-  storeId: z.string().min(1).max(100),
-  observedAt: z.iso.datetime(),
-  items: z.array(z.object({
-    id: z.string().min(1).max(200),
-    requested: z.number().int().min(1).max(1000),
-    purchased: z.number().int().min(0).max(1000),
-    resolveGuestReport: z.boolean().default(false),
-  })).min(1).max(500),
+const configureSchema = z.object({
+  action: z.literal("configure"),
+  registryUrl: z.string().trim().min(1).max(500),
+  enabled: z.boolean().default(true),
+  intervalMinutes: z.number().int().min(5).max(1440).default(15),
 });
-
-// Import an admin's observed retailer quantities. This endpoint does not claim to
-// scrape stores or make purchases; unsupported integrations must stay explicit.
-export async function POST(req: Request) {
-  try {
-    const db = serverDatabase();
-    await requireAdmin(req, db);
-    const parsed = observation.safeParse(await req.json());
-    if (!parsed.success) throw new ApiError("Provide a store, observation time, and valid gift quantities.", 400);
-    const input = parsed.data;
-    if (Date.parse(input.observedAt) > Date.now() + 60000) throw new ApiError("The observation time cannot be in the future.", 400);
-    if (new Set(input.items.map(item => item.id)).size !== input.items.length || input.items.some(item => item.purchased > item.requested)) throw new ApiError("Each gift must occur once and purchased quantities cannot exceed requested quantities.", 400);
-    const next = await updateConfig(db, "registry", defaults, saved => {
-      const config = { ...defaults, ...saved };
-      const store = config.stores?.find((entry: RegistryStore) => entry.id === input.storeId);
-      if (!store) throw new ApiError("This store is not configured.", 404);
-      for (const incoming of input.items) {
-        const current = config.items?.find((item: RegistryGift) => item.id === incoming.id && item.store_id === input.storeId);
-        if (!current) throw new ApiError("A gift does not belong to this store. Refresh and try again.", 400);
-        if (current.vendor_verified_at && Date.parse(current.vendor_verified_at) > Date.parse(input.observedAt)) throw new ApiError("Newer retailer information is already saved. Refresh before updating.", 409);
-      }
-      return { ...config, items: config.items.map((item: RegistryGift) => {
-        const incoming = input.items.find(entry => entry.id === item.id);
-        if (!incoming) return item;
-        return { ...item, quantity_requested: incoming.requested, quantity_purchased: incoming.purchased,
-          is_purchased: incoming.purchased >= incoming.requested,
-          purchase_source: "retailer", vendor_verified_at: input.observedAt,
-          guest_reported_quantity: incoming.resolveGuestReport ? 0 : item.guest_reported_quantity ?? 0,
-        };
-      }) };
-    });
-    return Response.json({ success: true, value: next }, { headers: { "Cache-Control": "private, no-store" } });
-  } catch (error) { return apiFailure(error); }
-}
 
 export async function GET(req: Request) {
   try {
     const db = serverDatabase();
     await requireAdmin(req, db);
     const row = await readConfig(db, "registry");
-    return Response.json({ success: true, value: { ...defaults, ...(row?.value ?? {}) }, mode: "admin_reconciliation",
-      automaticSync: false, message: "Retailer accounts are managed at each store. Import verified quantities here; website reports do not update retailers." },
-    { headers: { "Cache-Control": "private, no-store" } });
-  } catch (error) { return apiFailure(error); }
+    const value = { ...defaults, ...(row?.value ?? {}) };
+    return Response.json(
+      {
+        success: true,
+        value,
+        mode: value.sync_mode || "myregistry_auto",
+        automaticSync: value.purchase_sync?.enabled !== false,
+      },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch (error) {
+    return apiFailure(error);
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const db = serverDatabase();
+    const cronSecret = req.headers.get("x-sync-secret");
+    const isCronAuthorized = Boolean(process.env.EXPORT_SECRET_KEY && cronSecret && cronSecret === process.env.EXPORT_SECRET_KEY);
+    const isAdmin = await isAdminRequest(req, db);
+    if (!isAdmin && !isCronAuthorized) {
+      throw new ApiError("Please sign in to the admin portal again.", 401);
+    }
+
+    const body = await req.json().catch(() => ({}));
+
+    if (body?.action === "configure") {
+      if (!isAdmin) throw new ApiError("Admin access required to change sync settings.", 401);
+      const parsed = configureSchema.safeParse(body);
+      if (!parsed.success) {
+        throw new ApiError("Please enter a valid MyRegistry URL or registry ID and sync interval.", 400);
+      }
+      const registryId = extractMyRegistryId(parsed.data.registryUrl);
+      if (!registryId) {
+        throw new ApiError("Could not find a valid MyRegistry numeric ID in that URL.", 400);
+      }
+      const cleanUrl = parsed.data.registryUrl.startsWith("http")
+        ? parsed.data.registryUrl
+        : `https://www.myregistry.com/wedding-registry/registry/${registryId}/giftlist`;
+
+      const next = await updateConfig(db, "registry", defaults, saved => {
+        const config = { ...defaults, ...saved };
+        return {
+          ...config,
+          sync_mode: "myregistry_auto",
+          purchase_sync: {
+            ...(config.purchase_sync || {}),
+            enabled: parsed.data.enabled,
+            myregistry_id: registryId,
+            myregistry_url: cleanUrl,
+            interval_minutes: parsed.data.intervalMinutes,
+          },
+        };
+      });
+
+      return Response.json(
+        { success: true, value: next },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+
+    const row = await readConfig(db, "registry");
+    const current = { ...defaults, ...(row?.value ?? {}) };
+    const targetUrl =
+      (isAdmin && typeof body?.registryUrl === "string" && body.registryUrl.trim()) ||
+      current.purchase_sync?.myregistry_url ||
+      current.purchase_sync?.myregistry_id ||
+      "5692339";
+
+    let synced;
+    try {
+      synced = await fetchMyRegistryGifts(targetUrl, 12000);
+    } catch (syncError) {
+      const errMessage = syncError instanceof Error ? syncError.message : "MyRegistry sync failed.";
+      await updateConfig(db, "registry", defaults, saved => {
+        const config = { ...defaults, ...saved };
+        return {
+          ...config,
+          purchase_sync: {
+            ...(config.purchase_sync || {}),
+            status: "error",
+            last_attempt_at: new Date().toISOString(),
+            last_error: errMessage,
+          },
+        };
+      }).catch(() => {});
+      throw new ApiError(errMessage, 502);
+    }
+
+    const next = await updateConfig(db, "registry", defaults, saved => {
+      const config = { ...defaults, ...saved };
+      return mergeSyncedRegistry(config, synced);
+    });
+
+    return Response.json(
+      {
+        success: true,
+        syncedCount: synced.items.length,
+        syncedAt: synced.syncedAt,
+        value: next,
+      },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch (error) {
+    return apiFailure(error);
+  }
 }

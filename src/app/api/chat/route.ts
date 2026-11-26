@@ -85,13 +85,21 @@ function renderSystemPrompt(generalConfig: any, faqConfig: any, travelConfig: an
     ].filter(Boolean);
     fundText = parts.join(' | ');
   }
+  const myRegistryUrl =
+    (registryConfig as any).purchase_sync?.myregistry_url ||
+    (registryConfig as any).purchase_sync?.canonical_url ||
+    '';
+  const registryOverview = [
+    '- Guests can browse all registry gifts on the wedding website (/registry/items) or directly on our unified MyRegistry page' + (myRegistryUrl ? `: ${myRegistryUrl}` : '.'),
+  ].join('\n');
   const registryItemsText = ((registryConfig as any).items || [])
-    .map((r: any) => `- ${r.title}${r.price ? ` (${r.price})` : ''} from ${r.store_name || r.store || 'Registry'}: ${r.description || ''}${r.item_url || r.url ? ' (Link: ' + (r.item_url || r.url) + ')' : ''}`)
+    .filter((r: any) => r.enabled !== false)
+    .map((r: any) => {
+      const link = r.store_url || r.item_url || r.url;
+      return `- ${r.title}${r.price ? ` (${r.price})` : ''} from ${r.store_name || r.store || 'Registry'}: ${r.description || ''}${link ? ' (Link: ' + link + ')' : ''}`;
+    })
     .join('\n');
-  const registryStoresText = ((registryConfig as any).stores || [])
-    .map((s: any) => `- ${s.name}: ${s.description || ''} (Link: ${s.url})`)
-    .join('\n');
-  const registryText = [fundText, registryItemsText, registryStoresText].filter(Boolean).join('\n');
+  const registryText = [fundText, registryOverview, registryItemsText].filter(Boolean).join('\n');
 
   // DJ Lineup
   const djText = (djConfig.events as any[])

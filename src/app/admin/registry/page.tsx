@@ -2,77 +2,309 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { RegistryGift, RegistryStore, giftStatus } from "@/lib/registry";
+import { RegistryGift, giftStatus } from "@/lib/registry";
 
-type Catalog = { stores: RegistryStore[]; items: (RegistryGift & { purchased_by?: string; guest_reports?: { name: string; note?: string; at: string }[] })[] };
+type SyncConfig = {
+  enabled?: boolean;
+  myregistry_id?: string;
+  myregistry_url?: string;
+  canonical_url?: string;
+  status?: string;
+  last_attempt_at?: string;
+  last_success_at?: string;
+  last_error?: string | null;
+  synced_count?: number;
+  interval_minutes?: number;
+};
+
+type Catalog = {
+  sync_mode?: string;
+  purchase_sync?: SyncConfig;
+  items: (RegistryGift & {
+    purchased_by?: string;
+    guest_reports?: { name: string; note?: string; at: string }[];
+  })[];
+};
 
 export default function RegistryAdminPage() {
   const [passcode, setPasscode] = useState("");
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [registryUrl, setRegistryUrl] = useState("https://www.myregistry.com/wedding-registry/alexis-fortini-and-kelsey-hartfelder-/5692339");
+  const [syncEnabled, setSyncEnabled] = useState(true);
+  const [intervalMinutes, setIntervalMinutes] = useState(15);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [quantities, setQuantities] = useState<Record<string, { requested: number; purchased: number; resolve: boolean }>>({});
-  const [observedAt, setObservedAt] = useState("");
 
-  const load = useCallback(async (code: string) => {
-    setBusy(true); setMessage("");
-    try {
-      const response = await fetch("/api/registry/sync", { headers: { "x-admin-passcode": code }, cache: "no-store", signal: AbortSignal.timeout(20000) });
-      const data = await response.json();
-      if (!response.ok || !data.success) throw new Error(data.error || "Unable to load registry.");
-      setCatalog(data.value);
-      setQuantities(Object.fromEntries(data.value.items.map((item: RegistryGift) => [item.id, { requested: item.quantity_requested ?? 1, purchased: item.quantity_purchased ?? (item.is_purchased ? 1 : 0), resolve: false }])));
-      sessionStorage.setItem("wedding_admin_passcode", code);
-    } catch (error) { setCatalog(null); setMessage(error instanceof Error ? error.message : "Unable to load registry."); }
-    finally { setBusy(false); }
+  const applyCatalog = useCallback((val: Catalog) => {
+    setCatalog(val);
+    if (val.purchase_sync?.myregistry_url) setRegistryUrl(val.purchase_sync.myregistry_url);
+    if (typeof val.purchase_sync?.enabled === "boolean") setSyncEnabled(val.purchase_sync.enabled);
+    if (typeof val.purchase_sync?.interval_minutes === "number") setIntervalMinutes(val.purchase_sync.interval_minutes);
   }, []);
 
-  useEffect(() => { const code = sessionStorage.getItem("wedding_admin_passcode"); if (code) { setPasscode(code); load(code); } }, [load]);
-
-  async function reconcile(storeId: string) {
-    if (!catalog || !observedAt) { setMessage("Enter when you checked the store registry before saving quantities."); return; }
-    setBusy(true); setMessage("");
+  const load = useCallback(async (code: string) => {
+    setBusy(true);
+    setMessage("");
     try {
-      const items = catalog.items.filter(item => item.store_id === storeId && item.registry_added).map(item => ({ id: item.id,
-        requested: quantities[item.id].requested, purchased: quantities[item.id].purchased, resolveGuestReport: quantities[item.id].resolve }));
-      const response = await fetch("/api/registry/sync", { method: "POST", headers: { "Content-Type": "application/json", "x-admin-passcode": passcode },
-        body: JSON.stringify({ storeId, observedAt: new Date(observedAt).toISOString(), items }), signal: AbortSignal.timeout(20000) });
+      const response = await fetch("/api/registry/sync", {
+        headers: { "x-admin-passcode": code },
+        cache: "no-store",
+        signal: AbortSignal.timeout(20000),
+      });
       const data = await response.json();
-      if (!response.ok || !data.success) throw new Error(data.error || "Unable to save quantities.");
-      setCatalog(data.value);
-      setQuantities(Object.fromEntries(data.value.items.map((item: RegistryGift) => [item.id, { requested: item.quantity_requested ?? 1, purchased: item.quantity_purchased ?? 0, resolve: false }])));
-      setMessage("Verified quantities saved to Supabase. No changes were made to the store registry.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to save quantities."); }
-    finally { setBusy(false); }
+      if (!response.ok || !data.success) throw new Error(data.error || "Unable to load registry sync settings.");
+      applyCatalog(data.value);
+      sessionStorage.setItem("wedding_admin_passcode", code);
+    } catch (error) {
+      setCatalog(null);
+      setMessage(error instanceof Error ? error.message : "Unable to load registry.");
+    } finally {
+      setBusy(false);
+    }
+  }, [applyCatalog]);
+
+  useEffect(() => {
+    const code = sessionStorage.getItem("wedding_admin_passcode");
+    if (code) {
+      setPasscode(code);
+      load(code);
+    }
+  }, [load]);
+
+  async function saveSettings() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/registry/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-passcode": passcode },
+        body: JSON.stringify({
+          action: "configure",
+          registryUrl,
+          enabled: syncEnabled,
+          intervalMinutes: Number(intervalMinutes) || 15,
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || "Unable to save settings.");
+      applyCatalog(data.value);
+      setMessage("MyRegistry connection settings saved.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to save settings.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return <main className="min-h-screen bg-cream text-charcoal p-5 md:p-12"><div className="max-w-6xl mx-auto space-y-7">
-    <Link href="/admin" className="text-action underline">Back to admin portal</Link>
-    <h1 className="font-serif text-4xl">Registry Connections</h1>
-    <p className="max-w-3xl text-muted">Manage the seven store registries and reconcile gift reports. Retailer purchase updates require checking the store. Automatic two-way sync is not connected.</p>
-    {!catalog && <form onSubmit={e => { e.preventDefault(); load(passcode); }} className="flex gap-3 flex-wrap"><input aria-label="Admin passcode" type="password" autoComplete="current-password" value={passcode} onChange={e => setPasscode(e.target.value)} className="p-3 border border-line bg-surface rounded-sm" /><button disabled={busy} className="p-3 bg-action text-cream rounded-sm">{busy ? "Loading…" : "Sign in"}</button></form>}
-    {message && <p role="status" className="p-4 border border-line bg-surface rounded-sm">{message}</p>}
-    {catalog && <>
-      <div className="flex items-end justify-between gap-4 flex-wrap"><label>When did you check the store?<input aria-label="Retailer observation time" type="datetime-local" value={observedAt} onChange={e => setObservedAt(e.target.value)} className="block p-3 border border-line bg-surface rounded-sm mt-2" /></label><button disabled={busy} onClick={() => load(passcode)} className="p-3 border border-line rounded-sm">Reload from Supabase</button></div>
-      <div className="grid md:grid-cols-2 gap-5">{catalog.stores.map(store => {
-        const items = catalog.items.filter(item => item.store_id === store.id);
-        return <section key={store.id} className="bg-surface border border-line rounded-sm p-5 space-y-4">
-          <h2 className="font-serif text-2xl">{store.name}</h2>
-          <dl className="grid grid-cols-2 gap-2 text-sm"><dt>Visibility</dt><dd>{store.visibility_status || "Needs verification"}</dd><dt>Kelsey’s access</dt><dd>{store.partner_status || "Needs verification"}</dd><dt>Cover photo</dt><dd>{store.photo_status || "Not verified"}</dd><dt>Connection</dt><dd>Manual reconciliation</dd></dl>
-          <p className="italic text-muted">{store.guest_note}</p>
-          {store.url && <a href={store.url} target="_blank" rel="noreferrer" className="inline-block text-action underline">Open store registry</a>}
-          {items.map(item => <div key={item.id} className="border-t border-line pt-4 space-y-2">
-            <h3 className="font-semibold">{item.title}</h3>
-            <p className="text-sm text-muted">{item.registry_added ? "Added to store registry" : "Gift idea · store registration pending"} · {giftStatus(item) === "reported" ? "Guest report needs reconciliation" : giftStatus(item)}</p>
-            {item.purchased_by && <p className="text-sm">Guest: {item.purchased_by}</p>}
-            {item.vendor_verified_at && <p className="text-sm text-muted">Store checked: {new Date(item.vendor_verified_at).toLocaleString()}</p>}
-            {item.registry_added && <><div className="flex gap-3"><label className="text-sm">Requested<input aria-label={`Requested: ${item.title}`} type="number" min="1" max="1000" value={quantities[item.id]?.requested ?? 1} onChange={e => setQuantities(prev => ({ ...prev, [item.id]: { ...prev[item.id], requested: Number(e.target.value) } }))} className="block p-2 w-24 border border-line rounded-sm" /></label><label className="text-sm">Purchased at store<input aria-label={`Purchased: ${item.title}`} type="number" min="0" max="1000" value={quantities[item.id]?.purchased ?? 0} onChange={e => setQuantities(prev => ({ ...prev, [item.id]: { ...prev[item.id], purchased: Number(e.target.value) } }))} className="block p-2 w-24 border border-line rounded-sm" /></label></div>
-            {!!item.guest_reported_quantity && <label className="flex gap-2 text-sm"><input type="checkbox" checked={quantities[item.id]?.resolve || false} onChange={e => setQuantities(prev => ({ ...prev, [item.id]: { ...prev[item.id], resolve: e.target.checked } }))} />I reconciled this guest report with the retailer</label>}</>}
-          </div>)}
-          {items.some(item => item.registry_added) && <button disabled={busy} onClick={() => reconcile(store.id)} className="p-3 bg-action text-cream rounded-sm disabled:opacity-50">Save observed quantities</button>}
-        </section>;
-      })}</div>
-      <section className="p-5 bg-surface border border-line rounded-sm space-y-3"><h2 className="font-serif text-2xl">Gifts from other shops</h2><p className="text-muted">Original products that need a separate registry or a direct gift link. Use Registry Settings in the main admin portal to confirm these purchases.</p>{catalog.items.filter(item => !item.store_id).map(item => <div key={item.id} className="border-t border-line pt-3 space-y-1"><p><a className="text-action underline" target="_blank" rel="noreferrer" href={item.item_url}>{item.title}</a> — {item.store_name}</p><p className="text-sm text-muted">{item.enabled === false ? "Hidden from guests" : giftStatus(item)}{item.guest_reported_quantity ? ` · ${item.guest_reported_quantity} guest report(s)` : ""}</p>{item.setup_note && <p className="text-sm text-muted">{item.setup_note}</p>}{item.guest_reports?.map((report, index) => <p key={index} className="text-sm">Reported by {report.name} on {new Date(report.at).toLocaleDateString()}{report.note ? `: ${report.note}` : ""}</p>)}</div>)}</section>
-    </>}
-  </div></main>;
+  async function syncNow() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const cfgRes = await fetch("/api/registry/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-passcode": passcode },
+        body: JSON.stringify({
+          action: "configure",
+          registryUrl,
+          enabled: syncEnabled,
+          intervalMinutes: Number(intervalMinutes) || 15,
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+      const cfgData = await cfgRes.json();
+      if (!cfgRes.ok || !cfgData.success) throw new Error(cfgData.error || "Unable to save registry URL.");
+
+      const response = await fetch("/api/registry/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-passcode": passcode },
+        body: JSON.stringify({ action: "sync", registryUrl }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || "Sync from MyRegistry failed.");
+      applyCatalog(data.value);
+      setMessage(`Synced ${data.syncedCount} gifts directly from MyRegistry.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Sync from MyRegistry failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearGuestReports(itemId: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/registry-claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-passcode": passcode },
+        body: JSON.stringify({ itemId, isPurchased: false }),
+        signal: AbortSignal.timeout(20000),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || "Unable to clear guest self-reports.");
+      await load(passcode);
+      setMessage("Cleared guest self-report(s) for that gift.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to clear guest self-reports.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const syncInfo = catalog?.purchase_sync;
+
+  return (
+    <main className="min-h-screen bg-cream text-charcoal p-5 md:p-12">
+      <div className="max-w-5xl mx-auto space-y-7">
+        <Link href="/admin" className="text-action underline">Back to admin portal</Link>
+        <h1 className="font-serif text-4xl">MyRegistry Connection &amp; Sync</h1>
+        <p className="max-w-3xl text-muted">
+          Gifts on the wedding website sync automatically from your connected MyRegistry account. Add, edit, or remove gifts directly in MyRegistry (or any retailer linked to MyRegistry) and they will update here.
+        </p>
+
+        {!catalog && (
+          <form onSubmit={e => { e.preventDefault(); load(passcode); }} className="flex gap-3 flex-wrap">
+            <input
+              aria-label="Admin passcode"
+              type="password"
+              autoComplete="current-password"
+              value={passcode}
+              onChange={e => setPasscode(e.target.value)}
+              className="p-3 border border-line bg-surface rounded-sm"
+            />
+            <button disabled={busy} className="p-3 bg-action text-cream rounded-sm cursor-pointer disabled:opacity-50">
+              {busy ? "Loading…" : "Sign in"}
+            </button>
+          </form>
+        )}
+
+        {message && <p role="status" className="p-4 border border-line bg-surface rounded-sm">{message}</p>}
+
+        {catalog && (
+          <>
+            <section className="bg-surface border border-line rounded-sm p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+                <div>
+                  <h2 className="font-serif text-2xl">Connected Registry</h2>
+                  <p className="text-sm text-muted">
+                    Status: <strong>{syncInfo?.status || "ready"}</strong>
+                    {syncInfo?.last_success_at ? ` · Last synced ${new Date(syncInfo.last_success_at).toLocaleString()}` : ""}
+                    {typeof syncInfo?.synced_count === "number" ? ` · ${syncInfo.synced_count} items` : ""}
+                  </p>
+                  {syncInfo?.last_error && <p className="text-sm text-danger mt-1">Last error: {syncInfo.last_error}</p>}
+                </div>
+                {registryUrl && (
+                  <a href={registryUrl} target="_blank" rel="noreferrer" className="text-action underline text-sm">
+                    Open MyRegistry ↗
+                  </a>
+                )}
+              </div>
+
+              <div className="grid md:grid-cols-3 gap-4">
+                <label className="md:col-span-2 text-sm space-y-1">
+                  <span className="font-semibold block">MyRegistry URL or Registry ID</span>
+                  <input
+                    type="text"
+                    value={registryUrl}
+                    onChange={e => setRegistryUrl(e.target.value)}
+                    placeholder="https://www.myregistry.com/wedding-registry/.../5692339"
+                    className="w-full p-2.5 border border-line bg-cream/20 rounded-sm font-mono text-xs"
+                    disabled={busy}
+                  />
+                </label>
+
+                <label className="text-sm space-y-1">
+                  <span className="font-semibold block">Auto-sync interval (minutes)</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={1440}
+                    value={intervalMinutes}
+                    onChange={e => setIntervalMinutes(Number(e.target.value) || 15)}
+                    className="w-full p-2.5 border border-line bg-cream/20 rounded-sm"
+                    disabled={busy}
+                  />
+                </label>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={syncEnabled}
+                  onChange={e => setSyncEnabled(e.target.checked)}
+                  disabled={busy}
+                />
+                <span>Enable automatic background sync from MyRegistry</span>
+              </label>
+
+              <div className="flex flex-wrap gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={syncNow}
+                  className="px-5 py-3 bg-action text-cream rounded-sm cursor-pointer disabled:opacity-50 font-medium"
+                >
+                  {busy ? "Syncing…" : "Sync from MyRegistry Now"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={saveSettings}
+                  className="px-5 py-3 border border-line bg-surface rounded-sm cursor-pointer disabled:opacity-50"
+                >
+                  Save Connection Settings
+                </button>
+              </div>
+            </section>
+
+            <section className="bg-surface border border-line rounded-sm p-6 space-y-4">
+              <div className="flex items-center justify-between border-b border-line pb-3">
+                <h2 className="font-serif text-2xl">Synced Gifts ({catalog.items.length})</h2>
+                <span className="text-xs text-muted uppercase tracking-label">Read-only · Managed in MyRegistry</span>
+              </div>
+              <div className="divide-y divide-line">
+                {catalog.items.map(item => {
+                  const hasGuestReports = (item.guest_reported_quantity ?? 0) > 0 || (item.guest_reports?.length ?? 0) > 0;
+                  return (
+                  <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p className="font-medium">
+                        {item.item_url ? (
+                          <a href={item.item_url} target="_blank" rel="noreferrer" className="text-action hover:underline">
+                            {item.title}
+                          </a>
+                        ) : item.title}
+                      </p>
+                      <p className="text-sm text-muted">
+                        {item.store_name || "MyRegistry"} · {item.price || "Price at store"} · Desired: {item.quantity_requested ?? 1} · Purchased: {item.quantity_purchased ?? 0} · Status: {giftStatus(item)}
+                      </p>
+                      {item.guest_reports?.map((report: any, index: number) => (
+                        <p key={index} className="text-xs text-muted mt-0.5">
+                          Guest self-report by {report.name}{report.quantity && report.quantity > 1 ? ` (qty ${report.quantity})` : ""} on {new Date(report.at).toLocaleDateString()}
+                          {report.note ? `: ${report.note}` : ""}
+                        </p>
+                      ))}
+                    </div>
+                    {hasGuestReports && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => clearGuestReports(item.id)}
+                        className="shrink-0 px-3 py-1.5 text-xs border border-line bg-cream/30 hover:bg-cream rounded-sm text-charcoal cursor-pointer disabled:opacity-50"
+                      >
+                        Clear guest reports
+                      </button>
+                    )}
+                  </div>
+                  );
+                })}
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+    </main>
+  );
 }

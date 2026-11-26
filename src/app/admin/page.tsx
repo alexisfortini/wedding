@@ -36,7 +36,9 @@ import {
   Eye,
   EyeOff,
   DollarSign,
-  CheckCircle2
+  CheckCircle2,
+  RefreshCw,
+  ExternalLink
 } from "lucide-react";
 import { mockDatabase, Guest, Party, Group, Event, GuestGroup, FundContribution } from "@/lib/mockDatabase";
 import adminConfigDefault from "@/lib/publicAdminConfig";
@@ -85,6 +87,8 @@ export default function AdminPage() {
   const [backups, setBackups] = useState<any[]>([]);
   const [exportLayout, setExportLayout] = useState<"individual" | "grouped">("individual");
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isSyncingMyRegistry, setIsSyncingMyRegistry] = useState(false);
+  const [myRegistrySyncNotice, setMyRegistrySyncNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Settings CMS Tab States
   const [activeSettingsSection, setActiveSettingsSection] = useState<"general" | "story" | "faq" | "travel" | "registry" | "map" | "dj_lineup" | "weekend" | "admin" | "images" | "meals">("general");
@@ -443,62 +447,83 @@ export default function AdminPage() {
     }));
   };
 
-  const updateRegistryItem = (idx: number, key: string, val: any) => {
-    setTempConfigData((prev: any) => {
-      const items = [...(prev.items || [])];
-      items[idx] = { ...items[idx], [key]: val };
-      return { ...prev, items };
-    });
-  };
-  const addRegistryItem = () => {
+  const updatePurchaseSyncField = (key: string, val: any) => {
     setTempConfigData((prev: any) => ({
       ...prev,
-      items: [
-        ...(prev.items || []),
-        {
-          id: `item-${Date.now()}`,
-          title: "",
-          store_name: "",
-          store_url: "",
-          item_url: "",
-          price: "",
-          image_url: "",
-          category: "Kitchen",
-          description: "",
-          is_purchased: false,
-          enabled: true
-        }
-      ]
-    }));
-  };
-  const deleteRegistryItem = (idx: number) => {
-    setTempConfigData((prev: any) => ({
-      ...prev,
-      items: (prev.items || []).filter((_: any, i: number) => i !== idx)
+      sync_mode: "myregistry_auto",
+      purchase_sync: {
+        ...(prev?.purchase_sync || {}),
+        [key]: val,
+      },
     }));
   };
 
-  const updateRegistryStore = (idx: number, key: string, val: any) => {
-    setTempConfigData((prev: any) => {
-      const stores = [...(prev.stores || [])];
-      stores[idx] = { ...stores[idx], [key]: val };
-      return { ...prev, stores };
-    });
-  };
-  const addRegistryStore = () => {
-    setTempConfigData((prev: any) => ({
-      ...prev,
-      stores: [
-        ...(prev.stores || []),
-        { id: `store-${Date.now()}`, name: "", description: "", url: "", badge: "", enabled: true }
-      ]
-    }));
-  };
-  const deleteRegistryStore = (idx: number) => {
-    setTempConfigData((prev: any) => ({
-      ...prev,
-      stores: (prev.stores || []).filter((_: any, i: number) => i !== idx)
-    }));
+  const handleSyncMyRegistryNow = async () => {
+    const syncCfg = tempConfigData?.purchase_sync || {};
+    const registryUrl =
+      syncCfg.myregistry_url ||
+      syncCfg.myregistry_id ||
+      "https://www.myregistry.com/wedding-registry/alexis-fortini-and-kelsey-hartfelder-mountain-view-ca/5692339/giftlist";
+    const enabled = syncCfg.enabled !== false;
+    const intervalMinutes = Math.min(1440, Math.max(5, Number(syncCfg.interval_minutes) || 15));
+
+    setIsSyncingMyRegistry(true);
+    setMyRegistrySyncNotice(null);
+    try {
+      const currentPasscode = sessionStorage.getItem("wedding_admin_passcode") || passcode;
+      const cfgRes = await fetch("/api/registry/sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-passcode": currentPasscode,
+        },
+        body: JSON.stringify({
+          action: "configure",
+          registryUrl,
+          enabled,
+          intervalMinutes,
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+      const cfgData = await cfgRes.json();
+      if (!cfgRes.ok || !cfgData.success) {
+        throw new Error(cfgData.error || "Unable to save MyRegistry connection settings.");
+      }
+
+      const syncRes = await fetch("/api/registry/sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-passcode": currentPasscode,
+        },
+        body: JSON.stringify({ action: "sync", registryUrl }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const syncData = await syncRes.json();
+      if (!syncRes.ok || !syncData.success) {
+        throw new Error(syncData.error || "Sync from MyRegistry failed.");
+      }
+
+      if (syncData.value) {
+        setTempConfigData((prev: any) => ({
+          ...prev,
+          items: syncData.value.items,
+          sync_mode: syncData.value.sync_mode,
+          purchase_sync: syncData.value.purchase_sync,
+        }));
+      }
+      setMyRegistrySyncNotice({
+        type: "success",
+        text: `Synced ${syncData.syncedCount ?? 0} gifts from MyRegistry.`,
+      });
+    } catch (err: any) {
+      setMyRegistrySyncNotice({
+        type: "error",
+        text: err?.message || "Sync from MyRegistry failed.",
+      });
+    } finally {
+      setIsSyncingMyRegistry(false);
+    }
   };
 
   // Fund contribution management helpers
@@ -1877,15 +1902,15 @@ export default function AdminPage() {
   const renderRegistrySection = () => {
     const cashFund = tempConfigData.cash_fund || tempConfigData.honeymoon_fund || {};
     const mainCards = tempConfigData.main_cards || {};
-    const items = tempConfigData.items || [];
-    const stores = tempConfigData.stores || [];
+    const syncedItemsCount = (tempConfigData.items || []).length;
+    const purchaseSync = tempConfigData.purchase_sync || {};
 
     const fundCard = mainCards.cash_fund || mainCards.honeymoon || {};
     const storeCard = mainCards.store || {};
 
     return (
       <div className="space-y-8">
-        <Link href="/admin/registry" className="inline-flex p-3 bg-action text-cream rounded-sm">Manage Registry Connections & Gift Reports</Link>
+        <Link href="/admin/registry" className="inline-flex p-3 bg-action text-cream rounded-sm">Open MyRegistry Sync &amp; Gift Reports</Link>
         {/* General Section Settings */}
         <div className="bg-cream/15 border border-sage/15 p-5 rounded-sm space-y-4">
           <div className="flex items-center justify-between border-b border-sage/15 pb-2">
@@ -2437,295 +2462,100 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Curated Registry Items */}
+        {/* Connected Registry Sync (MyRegistry) */}
         <div className="bg-cream/15 border border-sage/15 p-5 rounded-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-sage/15 pb-2">
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-serif font-semibold text-charcoal uppercase tracking-wider">4. Curated Registry Items (Direct Store Links, Photos & Prices)</h3>
-              <span className="text-xs text-charcoal/50">({items.length} items)</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sage/15 pb-3">
+            <div>
+              <h3 className="text-sm font-serif font-semibold text-charcoal uppercase tracking-wider">4. Connected Registry Sync (MyRegistry)</h3>
+              <p className="text-xs text-charcoal/60 mt-1">
+                Status: <strong>{purchaseSync.status || "ready"}</strong>
+                {purchaseSync.last_success_at ? ` · Last synced ${new Date(purchaseSync.last_success_at).toLocaleString()}` : ""}
+                {` · ${syncedItemsCount} synced items`}
+              </p>
+              {purchaseSync.last_error && (
+                <p className="text-xs text-rose-600 mt-1">Last sync error: {purchaseSync.last_error}</p>
+              )}
             </div>
+            {(purchaseSync.myregistry_url || purchaseSync.canonical_url) && (
+              <a
+                href={purchaseSync.myregistry_url || purchaseSync.canonical_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-sage/30 text-charcoal uppercase tracking-wider text-[10px] rounded-sm hover:bg-cream transition-colors font-semibold"
+              >
+                <span>Open MyRegistry</span>
+                <ExternalLink size={11} />
+              </a>
+            )}
+          </div>
+
+          <p className="text-xs text-charcoal/70 leading-relaxed">
+            Gift items, photos, prices, and store links are managed directly in MyRegistry (or any retailer linked to your MyRegistry account) and sync automatically to your website.
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="md:col-span-2">
+              <label className="block text-[9px] uppercase tracking-widest text-charcoal/45 mb-1 font-semibold">
+                MyRegistry URL or Numeric ID
+              </label>
+              <input
+                type="text"
+                value={purchaseSync.myregistry_url || ""}
+                onChange={e => updatePurchaseSyncField("myregistry_url", e.target.value)}
+                className="w-full border border-sage/25 bg-white p-2 text-xs outline-none focus:border-sage rounded-sm font-mono"
+                placeholder="https://www.myregistry.com/wedding-registry/alexis-fortini-and-kelsey-hartfelder-mountain-view-ca/5692339/giftlist"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[9px] uppercase tracking-widest text-charcoal/45 mb-1 font-semibold">
+                Auto-Sync Interval (Minutes)
+              </label>
+              <input
+                type="number"
+                min={5}
+                max={1440}
+                value={purchaseSync.interval_minutes ?? 15}
+                onChange={e => updatePurchaseSyncField("interval_minutes", Math.min(1440, Math.max(5, Number(e.target.value) || 15)))}
+                className="w-full border border-sage/25 bg-white p-2 text-xs outline-none focus:border-sage rounded-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+            <label className="flex items-center gap-2 text-xs font-sans text-charcoal/80 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={purchaseSync.enabled !== false}
+                onChange={e => updatePurchaseSyncField("enabled", e.target.checked)}
+                className="rounded border-sage/35 text-sage focus:ring-sage"
+              />
+              <span>Enable automatic background sync from MyRegistry</span>
+            </label>
+
             <button
-              onClick={addRegistryItem}
-              className="flex items-center gap-1.5 px-3 py-1.5 border border-sage text-sage uppercase tracking-wider text-[10px] rounded-sm hover:bg-sage hover:text-white transition-all cursor-pointer font-semibold"
+              type="button"
+              onClick={handleSyncMyRegistryNow}
+              disabled={isSyncingMyRegistry}
+              className="flex items-center gap-1.5 px-4 py-2 bg-action text-cream uppercase tracking-wider text-[10px] rounded-sm hover:opacity-90 transition-all cursor-pointer font-semibold disabled:opacity-50"
             >
-              <Plus size={11} />
-              Add Registry Item
+              <RefreshCw size={12} className={isSyncingMyRegistry ? "animate-spin" : ""} />
+              <span>{isSyncingMyRegistry ? "Syncing MyRegistry..." : "Sync from MyRegistry Now"}</span>
             </button>
           </div>
 
-          <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2">
-            {items.map((item: any, idx: number) => (
-              <div key={item.id || idx} className="bg-white border border-sage/20 p-4 rounded-sm relative group space-y-4 shadow-xs">
-                <button
-                  onClick={() => deleteRegistryItem(idx)}
-                  className="absolute top-3.5 right-3.5 p-1 text-rose-500 hover:bg-rose-50 rounded transition-colors cursor-pointer"
-                  title="Delete item"
-                >
-                  <Trash2 size={14} />
-                </button>
-
-                <div className="flex flex-col sm:flex-row items-start gap-4">
-                  {/* Photo Thumbnail / Preview */}
-                  <div className="w-20 h-20 shrink-0 bg-cream/30 border border-sage/20 rounded-sm overflow-hidden flex items-center justify-center relative">
-                    {item.image_url ? (
-                      <img
-                        src={item.image_url}
-                        alt="Preview"
-                        className="w-full h-full object-cover"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = "none";
-                        }}
-                      />
-                    ) : (
-                      <span className="text-[9px] text-charcoal/40 font-sans text-center px-1">No Image</span>
-                    )}
-                  </div>
-
-                  <div className="flex-1 w-full space-y-3 pr-8">
-                    {/* Row 1: Title, Category, Price */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Item Title</label>
-                        <input
-                          type="text"
-                          value={item.title || ""}
-                          onChange={e => updateRegistryItem(idx, "title", e.target.value)}
-                          className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm"
-                          placeholder="e.g. Dutch Oven"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Category</label>
-                        <input
-                          type="text"
-                          value={item.category || item.tag || ""}
-                          onChange={e => updateRegistryItem(idx, "category", e.target.value)}
-                          className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm"
-                          placeholder="Kitchen | Dining | Bedding"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Price</label>
-                        <input
-                          type="text"
-                          value={item.price || item.suggestedAmount || ""}
-                          onChange={e => updateRegistryItem(idx, "price", e.target.value)}
-                          className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm"
-                          placeholder="e.g. $420"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Row 2: Store Name, Image URL */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Store Name</label>
-                        <input
-                          type="text"
-                          value={item.store_name || item.store || ""}
-                          onChange={e => updateRegistryItem(idx, "store_name", e.target.value)}
-                          className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm"
-                          placeholder="e.g. Williams Sonoma or Target"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Photo Image URL</label>
-                        <input
-                          type="url"
-                          value={item.image_url || ""}
-                          onChange={e => updateRegistryItem(idx, "image_url", e.target.value)}
-                          className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm font-mono text-[11px]"
-                          placeholder="https://images.unsplash.com/... or store image link"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Row 3: Direct Item Link & Full Store Link */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[9px] uppercase tracking-widest text-terracotta mb-1 font-semibold">Direct Item Registry URL</label>
-                        <input
-                          type="url"
-                          value={item.item_url || item.url || ""}
-                          onChange={e => {
-                            updateRegistryItem(idx, "item_url", e.target.value);
-                            updateRegistryItem(idx, "url", e.target.value);
-                          }}
-                          className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-terracotta rounded-sm font-mono text-[11px]"
-                          placeholder="https://www.williams-sonoma.com/products/..."
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Full Store Registry URL (Optional)</label>
-                        <input
-                          type="url"
-                          value={item.store_url || ""}
-                          onChange={e => updateRegistryItem(idx, "store_url", e.target.value)}
-                          className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm font-mono text-[11px]"
-                          placeholder="https://www.williams-sonoma.com/registry/..."
-                        />
-                      </div>
-                    </div>
-
-                    {/* Row 4: Description */}
-                    <div>
-                      <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Description</label>
-                      <input
-                        type="text"
-                        value={item.description || ""}
-                        onChange={e => updateRegistryItem(idx, "description", e.target.value)}
-                        className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm"
-                        placeholder="e.g. 5.5 Qt Dutch Oven in Matte White..."
-                      />
-                    </div>
-
-                    {/* Row 5: Status Toggles & Purchaser Details */}
-                    <div className="flex flex-wrap items-center justify-between gap-4 pt-1 border-t border-sage/10">
-                      <div className="flex items-center gap-4">
-                        <label className="flex items-center gap-2 text-xs font-sans text-charcoal/80 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(item.is_purchased)}
-                            onChange={e => {
-                              updateRegistryItem(idx, "is_purchased", e.target.checked);
-                              updateRegistryItem(idx, "purchase_source", "admin");
-                              updateRegistryItem(idx, "quantity_purchased", e.target.checked ? item.quantity_requested || 1 : 0);
-                              updateRegistryItem(idx, "guest_reported_quantity", 0);
-                              if (!e.target.checked) {
-                                updateRegistryItem(idx, "purchased_by", null);
-                                updateRegistryItem(idx, "purchased_at", null);
-                              }
-                            }}
-                            className="rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500"
-                          />
-                          <span className="font-medium text-emerald-800">Mark as Purchased</span>
-                        </label>
-
-                        {item.is_purchased && (
-                          <div className="inline-flex items-center gap-1.5 text-[11px] font-sans bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded">
-                            <span>Claimed by: <strong>{item.purchased_by || "A wedding guest"}</strong></span>
-                            {item.purchased_at && (
-                              <span className="text-[10px] text-emerald-600/80">({new Date(item.purchased_at).toLocaleDateString()})</span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      <label className="flex items-center gap-2 text-xs font-sans text-charcoal/70 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={item.enabled !== false}
-                          onChange={e => updateRegistryItem(idx, "enabled", e.target.checked)}
-                          className="rounded border-sage/35 text-sage focus:ring-sage"
-                        />
-                        <span>Show on Registry</span>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            {items.length === 0 && (
-              <p className="text-xs text-charcoal/40 italic py-6 text-center">No curated gift items added yet. Click 'Add Registry Item' to add one.</p>
-            )}
-          </div>
-        </div>
-
-        {/* Partner Store Registries */}
-        <div className="bg-cream/15 border border-sage/15 p-5 rounded-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-sage/15 pb-2">
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-serif font-semibold text-charcoal uppercase tracking-wider">5. Partner Store Registries (Complete Lists)</h3>
-              <span className="text-xs text-charcoal/50">({stores.length} stores)</span>
-            </div>
-            <button
-              onClick={addRegistryStore}
-              className="flex items-center gap-1.5 px-3 py-1.5 border border-sage text-sage uppercase tracking-wider text-[10px] rounded-sm hover:bg-sage hover:text-white transition-all cursor-pointer font-semibold"
+          {myRegistrySyncNotice && (
+            <div
+              role="status"
+              className={`text-xs px-3 py-2 rounded-sm border ${
+                myRegistrySyncNotice.type === "success"
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : "bg-rose-50 border-rose-200 text-rose-700"
+              }`}
             >
-              <Plus size={11} />
-              Add Store Registry
-            </button>
-          </div>
-
-          <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
-            {stores.map((store: any, idx: number) => (
-              <div key={store.id || idx} className="bg-white border border-sage/20 p-4 rounded-sm relative group space-y-3 shadow-xs">
-                <button
-                  onClick={() => deleteRegistryStore(idx)}
-                  className="absolute top-3.5 right-3.5 p-1 text-rose-500 hover:bg-rose-50 rounded transition-colors cursor-pointer"
-                  title="Delete store"
-                >
-                  <Trash2 size={14} />
-                </button>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pr-8">
-                  <div>
-                    <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Store Name</label>
-                    <input
-                      type="text"
-                      value={store.name || ""}
-                      onChange={e => updateRegistryStore(idx, "name", e.target.value)}
-                      className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm"
-                      placeholder="e.g. Williams Sonoma or Target"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Store Badge</label>
-                    <input
-                      type="text"
-                      value={store.badge || ""}
-                      onChange={e => updateRegistryStore(idx, "badge", e.target.value)}
-                      className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm"
-                      placeholder="Williams Sonoma"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Full Store Registry URL</label>
-                    <input
-                      type="url"
-                      value={store.url || ""}
-                      onChange={e => updateRegistryStore(idx, "url", e.target.value)}
-                      className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm font-mono text-[11px]"
-                      placeholder="https://www.williams-sonoma.com/registry/..."
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="md:col-span-2">
-                    <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Description</label>
-                    <input
-                      type="text"
-                      value={store.description || ""}
-                      onChange={e => updateRegistryStore(idx, "description", e.target.value)}
-                      className="w-full border border-sage/25 p-1.5 text-xs outline-none focus:border-sage rounded-sm"
-                      placeholder="Premium cookware and tabletop..."
-                    />
-                  </div>
-                  <div className="md:col-span-3">
-                    <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Personal Guest Note (Website)</label>
-                    <textarea value={store.guest_note || ""} onChange={e => updateRegistryStore(idx, "guest_note", e.target.value)} maxLength={300} className="w-full border border-sage/25 p-2 text-xs outline-none rounded-sm" />
-                  </div>
-                  <div className="flex items-center pt-4">
-                    <label className="flex items-center gap-2 text-xs font-sans text-charcoal/70 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={store.enabled !== false}
-                        onChange={e => updateRegistryStore(idx, "enabled", e.target.checked)}
-                        className="rounded border-sage/35 text-sage focus:ring-sage"
-                      />
-                      <span>Show on Registry</span>
-                    </label>
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            {stores.length === 0 && (
-              <p className="text-xs text-charcoal/40 italic py-6 text-center">No partner store registries added yet. Click 'Add Store Registry' to add one.</p>
-            )}
-          </div>
+              {myRegistrySyncNotice.text}
+            </div>
+          )}
         </div>
       </div>
     );

@@ -1,51 +1,16 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft, Gift, ExternalLink, Check,
-  Loader2, CheckCircle2, X, ArrowRight, Plus, Pencil, Trash2, Sparkles, Image as ImageIcon
+  Loader2, CheckCircle2, X, ArrowRight
 } from "lucide-react";
-import { giftPrice, giftStatus, RegistryGift } from "@/lib/registry";
-import { mockDatabase } from "@/lib/mockDatabase";
-import adminConfigDefault from "@/lib/publicAdminConfig";
+import { giftPrice, giftStatus } from "@/lib/registry";
 import defaultRegistryConfig from "@config/ui/registry.json";
 
 import { useDialog } from "@/lib/useDialog";
-
-interface EditableGiftForm {
-  id?: string;
-  title: string;
-  store_id?: string;
-  store_name: string;
-  store_url: string;
-  item_url: string;
-  image_url: string;
-  price: string;
-  category: string;
-  description: string;
-  registry_added: boolean;
-  is_purchased: boolean;
-  quantity_requested: number;
-}
-
-const EMPTY_GIFT_FORM: EditableGiftForm = {
-  title: "",
-  store_id: "",
-  store_name: "",
-  store_url: "",
-  item_url: "",
-  image_url: "",
-  price: "",
-  category: "Kitchen",
-  description: "",
-  registry_added: true,
-  is_purchased: false,
-  quantity_requested: 1,
-};
-
-const QUICK_CATEGORIES = ["Kitchen", "Dining", "Bedding", "Bath", "Home", "Travel", "Outdoors", "Experiences"];
 
 export default function RegistryItemsPage() {
   const [config, setConfig] = useState<any>(defaultRegistryConfig);
@@ -54,27 +19,15 @@ export default function RegistryItemsPage() {
   const [loadError, setLoadError] = useState("");
   const [loaded, setLoaded] = useState(false);
 
-  // Admin state
-  const [adminGuest, setAdminGuest] = useState<{ id?: string; first_name?: string; last_name?: string } | null>(null);
-  const [adminPasscode, setAdminPasscode] = useState<string>("");
-  const [adminConfig, setAdminConfig] = useState(adminConfigDefault);
-  const [adminModalMode, setAdminModalMode] = useState<"edit" | "delete" | null>(null);
-  const [giftForm, setGiftForm] = useState<EditableGiftForm>(EMPTY_GIFT_FORM);
-  const [deletingGift, setDeletingGift] = useState<RegistryGift | null>(null);
-  const [isSavingGift, setIsSavingGift] = useState(false);
-  const [isAutofilling, setIsAutofilling] = useState(false);
-  const [adminFormError, setAdminFormError] = useState("");
-  const [adminNotice, setAdminNotice] = useState("");
-  const adminDialogRef = useRef<HTMLDialogElement>(null);
-
   // Claim modal state
   const [claimingItem, setClaimingItem] = useState<any | null>(null);
   const [claimName, setClaimName] = useState<string>("");
+  const [claimQuantity, setClaimQuantity] = useState<number>(1);
   const [isSubmittingClaim, setIsSubmittingClaim] = useState<boolean>(false);
   const [claimSuccessMessage, setClaimSuccessMessage] = useState<string | null>(null);
 
   const [claimError, setClaimError] = useState("");
-  const closeClaim = () => { if (!isSubmittingClaim) { setClaimingItem(null); setClaimSuccessMessage(null); setClaimError(""); } };
+  const closeClaim = () => { if (!isSubmittingClaim) { setClaimingItem(null); setClaimQuantity(1); setClaimSuccessMessage(null); setClaimError(""); } };
   const dialogRef = useDialog(claimingItem !== null, closeClaim);
 
   useEffect(() => {
@@ -91,211 +44,20 @@ export default function RegistryItemsPage() {
     const timer = window.setInterval(refresh, 60000);
     window.addEventListener("focus", refresh);
 
-    mockDatabase.getSiteConfig("admin", adminConfigDefault).then(cfg => {
-      if (active && cfg) setAdminConfig(cfg);
-    });
-
-    // Auto pre-fill guest name & check admin status if session exists
+    // Auto pre-fill guest name if session exists
     try {
       const savedGuestStr = localStorage.getItem("wedding_guest");
       if (savedGuestStr) {
         const g = JSON.parse(savedGuestStr);
         if (g?.first_name) {
           setClaimName(`${g.first_name} ${g.last_name || ""}`.trim());
-          setAdminGuest(g);
         }
       }
-      const savedCode = sessionStorage.getItem("wedding_admin_passcode") || "";
-      if (savedCode) setAdminPasscode(savedCode);
     } catch {
       // ignore
     }
     return () => { active = false; clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, []);
-
-  const isAdmin = useMemo(() => {
-    if (adminPasscode) return true;
-    if (!adminGuest?.first_name || !adminGuest?.last_name) return false;
-    const first = adminGuest.first_name.toLowerCase().trim();
-    const last = adminGuest.last_name.toLowerCase().trim();
-    return Array.isArray(adminConfig?.admins) && adminConfig.admins.some(
-      (a: any) => (a.first || "").toLowerCase().trim() === first && (a.last || "").toLowerCase().trim() === last
-    );
-  }, [adminGuest, adminPasscode, adminConfig]);
-
-  const getAdminHeaders = useCallback((): Record<string, string> => {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (adminPasscode) headers["x-admin-passcode"] = adminPasscode;
-    if (adminGuest?.id) headers["x-admin-guest-id"] = adminGuest.id;
-    return headers;
-  }, [adminPasscode, adminGuest]);
-
-  const openAddGiftModal = useCallback(() => {
-    setGiftForm(EMPTY_GIFT_FORM);
-    setAdminFormError("");
-    setAdminModalMode("edit");
-  }, []);
-
-  const openEditGiftModal = useCallback((item: RegistryGift) => {
-    setGiftForm({
-      id: item.id,
-      title: item.title || "",
-      store_id: item.store_id || "",
-      store_name: item.store_name || "",
-      store_url: item.store_url || "",
-      item_url: item.item_url || "",
-      image_url: item.image_url || "",
-      price: item.price || "",
-      category: item.category || "Kitchen",
-      description: item.description || "",
-      registry_added: item.registry_added !== false,
-      is_purchased: Boolean(item.is_purchased),
-      quantity_requested: item.quantity_requested ?? 1,
-    });
-    setAdminFormError("");
-    setAdminModalMode("edit");
-  }, []);
-
-  const openDeleteGiftModal = useCallback((item: RegistryGift) => {
-    setDeletingGift(item);
-    setAdminFormError("");
-    setAdminModalMode("delete");
-  }, []);
-
-  const closeAdminModal = useCallback(() => {
-    if (isSavingGift) return;
-    setAdminModalMode(null);
-    setDeletingGift(null);
-    setAdminFormError("");
-  }, [isSavingGift]);
-
-  // Open add modal automatically if navigated with ?add=1
-  useEffect(() => {
-    if (!isAdmin || typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("add") === "1") {
-      openAddGiftModal();
-      params.delete("add");
-      const nextQuery = params.toString();
-      window.history.replaceState(null, "", `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ""}`);
-    }
-  }, [isAdmin, openAddGiftModal]);
-
-  // Sync native <dialog> element with adminModalMode
-  useEffect(() => {
-    const dialog = adminDialogRef.current;
-    if (!dialog) return;
-    if (adminModalMode !== null) {
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [adminModalMode]);
-
-  // Fallback for browsers that do not yet support <dialog closedby="any">
-  const handleNativeDialogClick = (event: React.MouseEvent<HTMLDialogElement>) => {
-    const dialog = event.currentTarget;
-    if ("closedBy" in HTMLDialogElement.prototype) return;
-    if (event.target !== dialog) return;
-    const rect = dialog.getBoundingClientRect();
-    const isDialogContent =
-      rect.top <= event.clientY &&
-      event.clientY <= rect.top + rect.height &&
-      rect.left <= event.clientX &&
-      event.clientX <= rect.left + rect.width;
-    if (!isDialogContent) {
-      dialog.close();
-    }
-  };
-
-  const handleAutofillFromUrl = async (urlToFetch?: string) => {
-    const targetUrl = (urlToFetch ?? giftForm.item_url).trim();
-    if (!targetUrl || isAutofilling) return;
-    setIsAutofilling(true);
-    setAdminFormError("");
-    try {
-      const res = await fetch("/api/registry", {
-        method: "POST",
-        headers: getAdminHeaders(),
-        body: JSON.stringify({ action: "autofill", url: targetUrl }),
-        signal: AbortSignal.timeout(10000),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || "Could not auto-fill from that URL.");
-      const s = data.suggestion || {};
-      setGiftForm(prev => ({
-        ...prev,
-        item_url: s.item_url || prev.item_url,
-        title: prev.title || s.title || "",
-        store_id: s.store_id ?? prev.store_id,
-        store_name: s.store_name || prev.store_name,
-        store_url: s.store_url || prev.store_url,
-        registry_added: s.registry_added !== undefined ? s.registry_added : prev.registry_added,
-        image_url: prev.image_url || s.image_url || "",
-        price: prev.price || s.price || "",
-        description: prev.description || s.description || "",
-      }));
-    } catch (error) {
-      setAdminFormError(error instanceof Error ? error.message : "Could not auto-fill details from link.");
-    } finally {
-      setIsAutofilling(false);
-    }
-  };
-
-  const handleSaveGift = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSavingGift) return;
-    setIsSavingGift(true);
-    setAdminFormError("");
-    try {
-      const res = await fetch("/api/registry", {
-        method: "POST",
-        headers: getAdminHeaders(),
-        body: JSON.stringify({ action: "upsert", item: giftForm }),
-        signal: AbortSignal.timeout(20000),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success || !data.value) {
-        throw new Error(data.error || "Could not save registry item.");
-      }
-      setConfig(data.value);
-      setAdminModalMode(null);
-      setAdminNotice(giftForm.id ? `Updated "${giftForm.title.trim()}"` : `Added "${giftForm.title.trim()}" to the registry`);
-      setTimeout(() => setAdminNotice(""), 4500);
-    } catch (error) {
-      setAdminFormError(error instanceof Error ? error.message : "Could not save registry item.");
-    } finally {
-      setIsSavingGift(false);
-    }
-  };
-
-  const handleConfirmDeleteGift = async () => {
-    if (!deletingGift || isSavingGift) return;
-    setIsSavingGift(true);
-    setAdminFormError("");
-    try {
-      const res = await fetch("/api/registry", {
-        method: "POST",
-        headers: getAdminHeaders(),
-        body: JSON.stringify({ action: "delete", itemId: deletingGift.id }),
-        signal: AbortSignal.timeout(20000),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success || !data.value) {
-        throw new Error(data.error || "Could not remove registry item.");
-      }
-      setConfig(data.value);
-      const removedTitle = deletingGift.title;
-      setAdminModalMode(null);
-      setDeletingGift(null);
-      setAdminNotice(`Removed "${removedTitle}" from the registry`);
-      setTimeout(() => setAdminNotice(""), 4500);
-    } catch (error) {
-      setAdminFormError(error instanceof Error ? error.message : "Could not remove registry item.");
-    } finally {
-      setIsSavingGift(false);
-    }
-  };
 
   const handleConfirmClaim = async () => {
     if (!claimingItem || isSubmittingClaim) return;
@@ -303,7 +65,12 @@ export default function RegistryItemsPage() {
     try {
       const res = await fetch("/api/registry-claim", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(20000),
-        body: JSON.stringify({ itemId: claimingItem.id, isPurchased: true, purchasedBy: claimName.trim() }),
+        body: JSON.stringify({
+          itemId: claimingItem.id,
+          isPurchased: true,
+          purchasedBy: claimName.trim(),
+          quantity: claimQuantity,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.success || !data.registryConfig) throw new Error(data.error || "Your claim couldn't be saved. Please try again.");
@@ -318,11 +85,6 @@ export default function RegistryItemsPage() {
   const itemsList = useMemo(() => {
     return loaded ? rawItems.filter((item: any) => item.enabled !== false) : [];
   }, [rawItems, loaded]);
-
-  const rawStores = config.stores || (defaultRegistryConfig as any).stores || [];
-  const storesList = useMemo(() => {
-    return rawStores.filter((store: any) => store.enabled !== false);
-  }, [rawStores]);
 
   const purchasedItemsCount = useMemo(() => {
     return itemsList.filter((item: any) => ["purchased", "reported"].includes(giftStatus(item))).length;
@@ -357,8 +119,9 @@ export default function RegistryItemsPage() {
   const mainCards = config.main_cards || (defaultRegistryConfig as any).main_cards || {};
   const storeCard = mainCards.store || {
     title: "Gift Registry",
-    description: "Browse curated items for our home and partner store registries."
+    description: "Browse curated items for our home and adventures together."
   };
+  const myRegistryUrl = config.purchase_sync?.myregistry_url || config.purchase_sync?.canonical_url || "";
 
   return (
     <main className="min-h-screen bg-cream text-charcoal py-8 md:py-12 px-4 sm:px-6 md:px-12">
@@ -366,13 +129,27 @@ export default function RegistryItemsPage() {
 
         {/* Navigation & Header */}
         <div>
-          <Link
-            href="/#registry"
-            className="inline-flex items-center gap-2 text-xs uppercase tracking-label text-muted hover:text-action transition-colors mb-8 group"
-          >
-            <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
-            <span>Back to Wedding Site</span>
-          </Link>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+            <Link
+              href="/#registry"
+              className="inline-flex items-center gap-2 text-xs uppercase tracking-label text-muted hover:text-action transition-colors group"
+            >
+              <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
+              <span>Back to Wedding Site</span>
+            </Link>
+
+            {myRegistryUrl && (
+              <a
+                href={myRegistryUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs uppercase tracking-label text-action hover:underline font-semibold"
+              >
+                <span>View Full Registry on MyRegistry</span>
+                <ExternalLink size={13} />
+              </a>
+            )}
+          </div>
 
           <div className="text-center max-w-2xl mx-auto space-y-3">
             <div className="inline-flex items-center gap-2 text-action text-xs font-semibold uppercase tracking-label">
@@ -383,49 +160,15 @@ export default function RegistryItemsPage() {
               {storeCard.title || "Gift Registry"}
             </h1>
             <p className="text-charcoal/80 font-sans text-copy md:text-base leading-relaxed">
-              {storeCard.description || "Browse curated items for our home and partner store registries. Thank you for thinking of us as we build our lives together!"}
+              {storeCard.description || "Browse curated items for our home and adventures together. Thank you for thinking of us as we build our lives together!"}
             </p>
           </div>
         </div>
 
-        {/* FRONT-UX ADMIN QUICK EDIT BAR */}
-        {isAdmin && (
-          <div className="bg-surface border border-line rounded-sm p-4 sm:p-5 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label font-sans uppercase tracking-label bg-action/15 text-action font-semibold">
-                  <Sparkles size={11} />
-                  <span>Admin Quick Edit{adminGuest?.first_name ? ` · ${adminGuest.first_name}` : ""}</span>
-                </span>
-              </div>
-              <p className="text-caption font-sans text-muted">
-                Add new gifts, edit details, or remove items right from this page without opening the admin portal.
-              </p>
-            </div>
-            <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={openAddGiftModal}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-action hover:bg-action-hover text-cream font-sans text-label uppercase tracking-label font-semibold rounded-sm shadow-card transition-colors cursor-pointer"
-              >
-                <Plus size={15} />
-                <span>Add Gift Item</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {adminNotice && (
-          <div role="status" className="bg-success-soft border border-success-line text-success px-4 py-3 rounded-sm text-center font-sans text-copy flex items-center justify-center gap-2">
-            <CheckCircle2 size={16} />
-            <span>{adminNotice}</span>
-          </div>
-        )}
-
         {loadError && <p role="alert" className="text-center text-danger">{loadError}</p>}
         {loaded && <p className="text-center text-sm text-muted">{totalItemsCount} gift ideas · {purchasedItemsCount} claimed</p>}
 
-        <p className="font-sans text-copy text-muted text-center">Please buy through the store registry so your gift is recorded there. Guest reports are confirmed separately; store updates can take time. Prices and availability are confirmed at checkout.</p>
+        <p className="font-sans text-copy text-muted text-center max-w-2xl mx-auto">Use <strong>Buy on Registry</strong> to view store options and automatically check off your gift on MyRegistry. If you buy directly from a store website, tap <strong>I Bought This</strong> so no one orders a duplicate. Prices and availability are confirmed at checkout.</p>
 
         {/* Category Filters */}
         {categories.length > 2 && (
@@ -478,7 +221,9 @@ export default function RegistryItemsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
               {filteredItems.map((item: any) => {
                 const status = giftStatus(item);
-                const isPurchased = status === "purchased" || (status === "reported" && (item.quantity_purchased ?? 0) + (item.guest_reported_quantity ?? 0) >= (item.quantity_requested ?? 1));
+                const requested = item.quantity_requested ?? 1;
+                const claimedCount = (item.quantity_purchased ?? 0) + (item.guest_reported_quantity ?? 0);
+                const isPurchased = status === "purchased" || (status === "reported" && claimedCount >= requested);
                 const storeName = item.store_name || item.store || "Store Registry";
                 const registryLink = item.store_url || item.item_url || item.url || "#";
                 const productLink = item.item_url && item.item_url !== registryLink ? item.item_url : null;
@@ -516,12 +261,17 @@ export default function RegistryItemsPage() {
                         {storeName}
                       </span>
 
-                      {/* Claimed Badge */}
+                      {/* Claimed / Partial Claim Badge */}
                       {(status === "purchased" || status === "reported") && (
                         <div className="absolute top-3 right-3 bg-success text-cream px-2.5 py-1 text-label font-sans uppercase tracking-label rounded-sm shadow-card flex items-center gap-1 font-semibold">
                           <Check size={11} />
                           <span>{status === "purchased" ? "Purchased" : "Reported gifted"}</span>
                         </div>
+                      )}
+                      {status === "available" && claimedCount > 0 && claimedCount < requested && (
+                        <span className="absolute top-3 right-3 bg-surface/95 backdrop-blur-xs text-charcoal px-2.5 py-1 text-label font-sans uppercase tracking-label rounded-sm border border-line shadow-card font-semibold">
+                          {claimedCount} of {requested} claimed
+                        </span>
                       )}
                       {status === "unavailable" && <span className="absolute top-3 right-3 bg-surface text-muted px-2.5 py-1 text-label rounded-sm border border-line">Out of stock</span>}
                     </div>
@@ -545,7 +295,7 @@ export default function RegistryItemsPage() {
                           {item.category || ""}
                         </span>
                       </div>
-                      {(item.quantity_requested ?? 1) > 1 && <p className="mt-2 text-caption text-muted">{item.quantity_purchased ?? 0} of {item.quantity_requested} purchased at the store{item.guest_reported_quantity ? ` · ${item.guest_reported_quantity} reported by guests` : ""}</p>}
+                      {requested > 1 && <p className="mt-2 text-caption text-muted">{item.quantity_purchased ?? 0} of {requested} purchased at the store{item.guest_reported_quantity ? ` · ${item.guest_reported_quantity} reported by guests` : ""}</p>}
                     </div>
 
                     {/* Bottom: Action Buttons */}
@@ -583,6 +333,7 @@ export default function RegistryItemsPage() {
                             <button
                               type="button"
                               onClick={() => {
+                                setClaimQuantity(1);
                                 setClaimingItem(item);
                               }}
                               className="flex-1 basis-32 min-h-11 py-2 font-sans text-label uppercase tracking-normal bg-cream/30 hover:bg-cream/80 text-charcoal border border-line px-3 rounded-sm transition-colors font-semibold whitespace-nowrap cursor-pointer flex items-center justify-center"
@@ -603,29 +354,6 @@ export default function RegistryItemsPage() {
                               </a>
                             </div>
                           )}
-                        </div>
-                      )}
-
-                      {/* Inline Admin Edit / Remove Controls */}
-                      {isAdmin && (
-                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-line/70">
-                          <button
-                            type="button"
-                            onClick={() => openEditGiftModal(item)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-label font-sans uppercase tracking-label text-charcoal/80 hover:text-charcoal bg-cream/40 hover:bg-cream border border-line rounded-sm transition-colors cursor-pointer font-medium"
-                          >
-                            <Pencil size={12} />
-                            <span>Edit</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openDeleteGiftModal(item)}
-                            className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-label font-sans uppercase tracking-label text-danger hover:bg-danger-soft border border-danger-line rounded-sm transition-colors cursor-pointer font-medium"
-                            title={`Remove ${item.title}`}
-                          >
-                            <Trash2 size={12} />
-                            <span>Remove</span>
-                          </button>
                         </div>
                       )}
                     </div>
@@ -653,359 +381,6 @@ export default function RegistryItemsPage() {
         </div>
 
       </div>
-
-      {/* NATIVE MODAL DIALOG FOR FRONT-UX ADMIN ADD / EDIT / REMOVE */}
-      <dialog
-        ref={adminDialogRef}
-        {...({ closedby: "any" } as any)}
-        aria-labelledby="registry-admin-dialog-title"
-        onClose={() => {
-          setAdminModalMode(null);
-          setDeletingGift(null);
-          setAdminFormError("");
-        }}
-        onClick={handleNativeDialogClick}
-        className="m-auto w-full max-w-xl bg-surface text-charcoal border border-line rounded-sm shadow-floating p-0 open:flex open:flex-col max-h-[90vh]"
-      >
-        {adminModalMode === "edit" && (
-          <form onSubmit={handleSaveGift} className="flex flex-col max-h-[90vh] overflow-hidden">
-            <div className="p-5 sm:p-6 border-b border-line flex items-center justify-between shrink-0 bg-cream/40">
-              <div>
-                <span className="font-sans text-label uppercase tracking-label text-action font-semibold block">
-                  {giftForm.id ? "Edit Registry Item" : "New Registry Item"}
-                </span>
-                <h2 id="registry-admin-dialog-title" className="font-serif text-2xl text-charcoal">
-                  {giftForm.id ? "Update Gift Details" : "Add a Gift to the Registry"}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={closeAdminModal}
-                aria-label="Close dialog"
-                className="p-2 text-muted hover:text-charcoal cursor-pointer"
-                disabled={isSavingGift}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-4 font-sans text-copy">
-              {/* Step 1: Product URL + Auto-fill */}
-              <div className="bg-cream/30 border border-line p-3.5 rounded-sm space-y-2">
-                <label htmlFor="gift-item-url" className="block text-label uppercase tracking-label text-charcoal font-semibold">
-                  1. Product Link (URL) *
-                </label>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    id="gift-item-url"
-                    type="url"
-                    required
-                    value={giftForm.item_url}
-                    onChange={e => setGiftForm(prev => ({ ...prev, item_url: e.target.value }))}
-                    onBlur={e => {
-                      if (e.target.value.trim() && !giftForm.title.trim()) {
-                        handleAutofillFromUrl(e.target.value);
-                      }
-                    }}
-                    placeholder="https://www.williams-sonoma.com/products/..."
-                    className="flex-1 p-2.5 bg-surface border border-line rounded-sm text-sm font-mono outline-none focus:border-action"
-                    disabled={isSavingGift}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleAutofillFromUrl()}
-                    disabled={isAutofilling || !giftForm.item_url.trim() || isSavingGift}
-                    className="px-4 py-2.5 bg-charcoal hover:bg-action text-cream text-label uppercase tracking-label font-semibold rounded-sm transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1.5 shrink-0"
-                  >
-                    {isAutofilling ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                    <span>{isAutofilling ? "Fetching…" : "Auto-Fill"}</span>
-                  </button>
-                </div>
-                <p className="text-caption text-muted">
-                  Paste a product link and click Auto-Fill to detect the store, title, price, and photo automatically.
-                </p>
-              </div>
-
-              {/* Title & Price */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label htmlFor="gift-title" className="block text-label uppercase tracking-label text-muted mb-1 font-semibold">
-                    Item Title *
-                  </label>
-                  <input
-                    id="gift-title"
-                    type="text"
-                    required
-                    maxLength={300}
-                    value={giftForm.title}
-                    onChange={e => setGiftForm(prev => ({ ...prev, title: e.target.value }))}
-                    placeholder="e.g. Breville Smart Kettle™ Luxe"
-                    className="w-full p-2.5 bg-surface border border-line rounded-sm text-sm outline-none focus:border-action"
-                    disabled={isSavingGift}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="gift-price" className="block text-label uppercase tracking-label text-muted mb-1 font-semibold">
-                    Price
-                  </label>
-                  <input
-                    id="gift-price"
-                    type="text"
-                    value={giftForm.price}
-                    onChange={e => setGiftForm(prev => ({ ...prev, price: e.target.value }))}
-                    placeholder="e.g. $199.95"
-                    className="w-full p-2.5 bg-surface border border-line rounded-sm text-sm outline-none focus:border-action"
-                    disabled={isSavingGift}
-                  />
-                </div>
-              </div>
-
-              {/* Store & Category */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="gift-store-name" className="block text-label uppercase tracking-label text-muted mb-1 font-semibold">
-                    Store / Retailer
-                  </label>
-                  <input
-                    id="gift-store-name"
-                    type="text"
-                    value={giftForm.store_name}
-                    onChange={e => setGiftForm(prev => ({ ...prev, store_name: e.target.value }))}
-                    placeholder="e.g. Williams Sonoma, Target, Crate & Barrel"
-                    className="w-full p-2.5 bg-surface border border-line rounded-sm text-sm outline-none focus:border-action"
-                    disabled={isSavingGift}
-                  />
-                  {storesList.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-1.5">
-                      {storesList.map((st: any) => (
-                        <button
-                          key={st.id || st.name}
-                          type="button"
-                          onClick={() => setGiftForm(prev => ({
-                            ...prev,
-                            store_id: st.id || "",
-                            store_name: st.name,
-                            store_url: st.url || prev.store_url,
-                            registry_added: true,
-                          }))}
-                          className={`text-[11px] px-2 py-0.5 rounded border transition-colors cursor-pointer ${
-                            giftForm.store_name === st.name
-                              ? "bg-action text-cream border-action"
-                              : "bg-cream/40 text-charcoal/80 border-line hover:bg-cream"
-                          }`}
-                        >
-                          {st.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="gift-category" className="block text-label uppercase tracking-label text-muted mb-1 font-semibold">
-                    Category
-                  </label>
-                  <input
-                    id="gift-category"
-                    type="text"
-                    value={giftForm.category}
-                    onChange={e => setGiftForm(prev => ({ ...prev, category: e.target.value }))}
-                    placeholder="e.g. Kitchen"
-                    className="w-full p-2.5 bg-surface border border-line rounded-sm text-sm outline-none focus:border-action"
-                    disabled={isSavingGift}
-                  />
-                  <div className="flex flex-wrap gap-1 mt-1.5">
-                    {QUICK_CATEGORIES.map(cat => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setGiftForm(prev => ({ ...prev, category: cat }))}
-                        className={`text-[11px] px-2 py-0.5 rounded border transition-colors cursor-pointer ${
-                          giftForm.category.toLowerCase() === cat.toLowerCase()
-                            ? "bg-action text-cream border-action"
-                            : "bg-cream/40 text-charcoal/80 border-line hover:bg-cream"
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Photo Image URL with live thumbnail preview */}
-              <div>
-                <label htmlFor="gift-image-url" className="block text-label uppercase tracking-label text-muted mb-1 font-semibold">
-                  Product Photo URL
-                </label>
-                <div className="flex items-center gap-3">
-                  <div className="w-14 h-14 shrink-0 bg-cream/40 border border-line rounded-sm overflow-hidden flex items-center justify-center">
-                    {giftForm.image_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={giftForm.image_url}
-                        alt="Gift preview"
-                        className="w-full h-full object-cover"
-                        onError={(e) => { (e.target as HTMLElement).style.display = "none"; }}
-                      />
-                    ) : (
-                      <ImageIcon size={20} className="text-muted/50" />
-                    )}
-                  </div>
-                  <input
-                    id="gift-image-url"
-                    type="url"
-                    value={giftForm.image_url}
-                    onChange={e => setGiftForm(prev => ({ ...prev, image_url: e.target.value }))}
-                    placeholder="https://assets.wsimgs.com/... (right-click product image → Copy Image Address)"
-                    className="flex-1 p-2.5 bg-surface border border-line rounded-sm text-sm font-mono outline-none focus:border-action"
-                    disabled={isSavingGift}
-                  />
-                </div>
-              </div>
-
-              {/* Description */}
-              <div>
-                <label htmlFor="gift-description" className="block text-label uppercase tracking-label text-muted mb-1 font-semibold">
-                  Short Description / Notes (Color, Size, Specs)
-                </label>
-                <textarea
-                  id="gift-description"
-                  rows={2}
-                  value={giftForm.description}
-                  onChange={e => setGiftForm(prev => ({ ...prev, description: e.target.value }))}
-                  placeholder="e.g. Black Stainless-Steel · 7-cup capacity"
-                  className="w-full p-2.5 bg-surface border border-line rounded-sm text-sm outline-none focus:border-action resize-none"
-                  disabled={isSavingGift}
-                />
-              </div>
-
-              {/* Purchased Toggle */}
-              <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-line">
-                <label className="inline-flex items-center gap-2 text-sm text-charcoal cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={giftForm.is_purchased}
-                    onChange={e => setGiftForm(prev => ({ ...prev, is_purchased: e.target.checked }))}
-                    className="rounded border-line text-action focus:ring-action"
-                    disabled={isSavingGift}
-                  />
-                  <span>Mark as Purchased / Claimed</span>
-                </label>
-
-                <label className="inline-flex items-center gap-2 text-sm text-muted cursor-pointer">
-                  <span>Qty Needed:</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={giftForm.quantity_requested}
-                    onChange={e => setGiftForm(prev => ({ ...prev, quantity_requested: Math.max(1, Number(e.target.value) || 1) }))}
-                    className="w-16 p-1.5 bg-surface border border-line rounded-sm text-sm text-center"
-                    disabled={isSavingGift}
-                  />
-                </label>
-              </div>
-
-              {adminFormError && (
-                <p role="alert" className="text-sm text-danger bg-danger-soft border border-danger-line p-3 rounded-sm">
-                  {adminFormError}
-                </p>
-              )}
-            </div>
-
-            <div className="p-5 sm:p-6 border-t border-line bg-cream/30 flex items-center justify-between gap-3 shrink-0">
-              {giftForm.id ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const existing = itemsList.find((i: any) => i.id === giftForm.id);
-                    if (existing) openDeleteGiftModal(existing);
-                  }}
-                  disabled={isSavingGift}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-label font-sans uppercase tracking-label text-danger hover:bg-danger-soft border border-danger-line rounded-sm transition-colors cursor-pointer font-semibold"
-                >
-                  <Trash2 size={13} />
-                  <span>Remove</span>
-                </button>
-              ) : <div />}
-
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={closeAdminModal}
-                  disabled={isSavingGift}
-                  className="px-4 py-2.5 text-label font-sans uppercase tracking-label text-muted hover:text-charcoal border border-line rounded-sm transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingGift}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-action hover:bg-action-hover text-cream text-label font-sans uppercase tracking-label font-semibold rounded-sm shadow-card transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {isSavingGift ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                  <span>{isSavingGift ? "Saving…" : giftForm.id ? "Save Changes" : "Add to Registry"}</span>
-                </button>
-              </div>
-            </div>
-          </form>
-        )}
-
-        {adminModalMode === "delete" && deletingGift && (
-          <div className="p-6 space-y-5">
-            <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
-              <div>
-                <span className="font-sans text-label uppercase tracking-label text-danger font-semibold block">
-                  Confirm Removal
-                </span>
-                <h2 id="registry-admin-dialog-title" className="font-serif text-2xl text-charcoal">
-                  Remove Gift Item?
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={closeAdminModal}
-                aria-label="Close dialog"
-                className="p-1 text-muted hover:text-charcoal cursor-pointer"
-                disabled={isSavingGift}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <p className="font-sans text-copy text-charcoal/80 leading-relaxed">
-              Are you sure you want to remove <strong className="font-serif text-lg text-charcoal">{deletingGift.title}</strong> from the wedding registry?
-            </p>
-
-            {adminFormError && (
-              <p role="alert" className="text-sm text-danger bg-danger-soft border border-danger-line p-3 rounded-sm">
-                {adminFormError}
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={closeAdminModal}
-                disabled={isSavingGift}
-                className="px-4 py-2.5 text-label font-sans uppercase tracking-label text-muted hover:text-charcoal border border-line rounded-sm transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteGift}
-                disabled={isSavingGift}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-danger hover:opacity-95 text-cream text-label font-sans uppercase tracking-label font-semibold rounded-sm shadow-card transition-opacity cursor-pointer disabled:opacity-50"
-              >
-                {isSavingGift ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                <span>{isSavingGift ? "Removing…" : "Yes, Remove Item"}</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </dialog>
 
       {/* CLAIM CONFIRMATION MODAL */}
       <AnimatePresence>
@@ -1055,7 +430,7 @@ export default function RegistryItemsPage() {
                       </div>
                     </div>
                     <button
-                      onClick={() => !isSubmittingClaim && setClaimingItem(null)}
+                      onClick={closeClaim}
                       aria-label="Close gift confirmation"
                       className="text-muted hover:text-charcoal p-2 cursor-pointer"
                       disabled={isSubmittingClaim}
@@ -1069,8 +444,38 @@ export default function RegistryItemsPage() {
                       Thank you so much! Did you purchase <strong className="font-serif text-lg text-charcoal font-semibold">{claimingItem.title}</strong>?
                     </p>
                     <p className="text-muted leading-relaxed">
-                      Only confirm after buying your gift. This records your report on our website; the couple will reconcile it with the store registry. It does not place an order or mark anything purchased at the store.
+                      Only confirm after buying your gift. This records your report on our website; purchases made through MyRegistry also update automatically on sync.
                     </p>
+
+                    {(() => {
+                      const remaining = Math.max(
+                        1,
+                        (claimingItem.quantity_requested ?? 1) -
+                          (claimingItem.quantity_purchased ?? 0) -
+                          (claimingItem.guest_reported_quantity ?? 0)
+                      );
+                      if (remaining <= 1) return null;
+                      return (
+                        <div>
+                          <label htmlFor="claim-quantity" className="block text-label uppercase tracking-label text-muted mb-1.5 font-semibold">
+                            Quantity Purchased ({remaining} remaining):
+                          </label>
+                          <select
+                            id="claim-quantity"
+                            value={Math.min(claimQuantity, remaining)}
+                            onChange={(e) => setClaimQuantity(Number(e.target.value) || 1)}
+                            disabled={isSubmittingClaim}
+                            className="w-full border border-line p-2.5 bg-cream/20 text-base outline-none focus:border-action rounded-sm"
+                          >
+                            {Array.from({ length: remaining }, (_, i) => i + 1).map((qty) => (
+                              <option key={qty} value={qty}>
+                                {qty}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })()}
 
                     <div>
                       <label className="block text-label uppercase tracking-label text-muted mb-1.5 font-semibold">
@@ -1109,7 +514,7 @@ export default function RegistryItemsPage() {
                       )}
                     </button>
                     <button
-                      onClick={() => setClaimingItem(null)}
+                      onClick={closeClaim}
                       disabled={isSubmittingClaim}
                       className="font-sans text-label uppercase tracking-label text-muted hover:text-charcoal py-3 px-4 border border-line hover:bg-cream/40 rounded-sm transition-colors cursor-pointer"
                     >

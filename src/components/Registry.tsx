@@ -63,7 +63,7 @@ export default function Registry() {
   };
   const storeCard = mainCards.store || {
     title: "Gift Registry",
-    description: "Browse curated items for our home and partner store registries.",
+    description: "Browse curated items for our home and adventures together.",
     button_text: "View Registry Items"
   };
 
@@ -239,7 +239,7 @@ export default function Registry() {
                         />
                       </div>
                     </div>
-                  </div> : <p className="text-cream/80 my-5">Check the gift list or store registries for current availability.</p>}
+                  </div> : <p className="text-cream/80 my-5">Check our gift list for current availability.</p>}
                 </div>
 
                 <div className="pt-2">
