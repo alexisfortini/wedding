@@ -1,7 +1,7 @@
 import { z } from "zod";
 import defaults from "@config/ui/registry.json";
 import { apiFailure, ApiError, isAdminRequest, readConfig, requireAdmin, serverDatabase, updateConfig } from "@/lib/serverDatabase";
-import { buildKnownDirectUrlMap, extractMyRegistryId, fetchMyRegistryGifts, mergeSyncedRegistry } from "@/lib/myregistrySync";
+import { extractMyRegistryId, fetchMyRegistryGifts, mergeSyncedRegistry } from "@/lib/myregistrySync";
 
 const configureSchema = z.object({
   action: z.literal("configure"),
@@ -87,8 +87,7 @@ export async function POST(req: Request) {
 
     let synced;
     try {
-      const knownUrls = buildKnownDirectUrlMap(current.items);
-      synced = await fetchMyRegistryGifts(targetUrl, 15000, knownUrls);
+      synced = await fetchMyRegistryGifts(targetUrl, 15000);
     } catch (syncError) {
       const errMessage = syncError instanceof Error ? syncError.message : "MyRegistry sync failed.";
       await updateConfig(db, "registry", defaults, saved => {

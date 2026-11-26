@@ -305,8 +305,15 @@ async function resolveDirectGiftUrl(giftId: string, timeoutMs = 4000): Promise<s
   }
 }
 
-export function buildKnownDirectUrlMap(items: unknown): Map<string, string> {
-  const map = new Map<string, string>();
+export interface KnownDirectGiftMeta {
+  url: string;
+  title?: string;
+  image_url?: string;
+  description?: string;
+}
+
+export function buildKnownDirectUrlMap(items: unknown): Map<string, KnownDirectGiftMeta> {
+  const map = new Map<string, KnownDirectGiftMeta>();
   if (!Array.isArray(items)) return map;
   for (const item of items) {
     const syncId = item?.sync_item_id ? String(item.sync_item_id) : "";
@@ -314,7 +321,12 @@ export function buildKnownDirectUrlMap(items: unknown): Map<string, string> {
     if (syncId && url.startsWith("https://") && !url.includes("myregistry.com/GetLink.ashx")) {
       const clean = unwrapAffiliateUrl(url);
       if (clean.startsWith("https://") && !clean.includes("myregistry.com/GetLink.ashx")) {
-        map.set(syncId, clean);
+        map.set(syncId, {
+          url: clean,
+          title: typeof item?.title === "string" ? item.title : undefined,
+          image_url: typeof item?.image_url === "string" ? item.image_url : undefined,
+          description: typeof item?.description === "string" ? item.description : undefined,
+        });
       }
     }
   }
@@ -324,7 +336,7 @@ export function buildKnownDirectUrlMap(items: unknown): Map<string, string> {
 export async function fetchMyRegistryGifts(
   registryUrlOrId: string,
   timeoutMs = 10000,
-  knownDirectUrls?: Map<string, string>
+  knownDirectUrls?: Map<string, KnownDirectGiftMeta>
 ): Promise<MyRegistrySyncResult> {
   const registryId = extractMyRegistryId(registryUrlOrId);
   if (!registryId) {
@@ -409,7 +421,13 @@ export async function fetchMyRegistryGifts(
     items.map(async (gift) => {
       const syncId = String((gift as any).sync_item_id || "");
       if (!syncId) return;
-      const directUrl = knownDirectUrls?.get(syncId) || (await resolveDirectGiftUrl(syncId));
+      const known = knownDirectUrls?.get(syncId);
+      const canReuseKnown =
+        known &&
+        known.title === gift.title &&
+        known.image_url === gift.image_url &&
+        known.description === gift.description;
+      const directUrl = (canReuseKnown ? known.url : null) || (await resolveDirectGiftUrl(syncId));
       if (directUrl) {
         gift.item_url = directUrl;
         if (!gift.store_name || gift.store_name === "MyRegistry") {
