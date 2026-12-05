@@ -96,7 +96,12 @@ export default function RSVPForm({ guest }: { guest: any }) {
           if (error) throw error;
           if (data) members = data;
         } else {
-          members = [currentGuest];
+          const { data: plusOnes, error: poErr } = await supabase
+            .from("guests")
+            .select("*")
+            .eq("parent_guest_id", currentGuest.id);
+          if (poErr) throw poErr;
+          members = [currentGuest, ...(plusOnes || []).filter(p => p.id !== currentGuest.id)];
         }
 
         let party: any = null;
@@ -129,32 +134,54 @@ export default function RSVPForm({ guest }: { guest: any }) {
         const initialHasPlusOne: Record<string, boolean> = {};
         const eligibleEventsMap: Record<string, any[]> = {};
 
-        const { data: householdEvents, error: eventsError } = await supabase
-          .from("guest_events")
-          .select("guest_id, event_id, is_attending, meal_choice, dietary_restrictions, events (*)")
-          .in("guest_id", members.map(member => member.id));
-        if (eventsError) throw eventsError;
+        const memberIds = members.map(member => member.id);
+        const [householdEventsRes, allEventsRes, memberGroupsRes] = await Promise.all([
+          supabase
+            .from("guest_events")
+            .select("guest_id, event_id, is_attending, meal_choice, dietary_restrictions, events (*)")
+            .in("guest_id", memberIds),
+          supabase.from("events").select("*"),
+          supabase.from("guest_groups").select("guest_id, group_id").in("guest_id", memberIds),
+        ]);
+        if (householdEventsRes.error) throw householdEventsRes.error;
+        if (allEventsRes.error) throw allEventsRes.error;
+        if (memberGroupsRes.error) throw memberGroupsRes.error;
+        const householdEvents = householdEventsRes.data || [];
+        const allEvents = allEventsRes.data || [];
+        const memberGroups = memberGroupsRes.data || [];
 
         for (const m of household) {
-          const eventData = (householdEvents || []).filter(event => event.guest_id === m.id);
+          const eventData = householdEvents.filter(event => event.guest_id === m.id);
+          const mGroupIds = new Set(memberGroups.filter(gg => gg.guest_id === m.id).map(gg => gg.group_id));
 
-          let eligibleEvents: any[] = [];
+          const eligibleEventMap = new Map<string, any>();
+          for (const ev of allEvents) {
+            if (ev.is_public || (ev.group_id && mGroupIds.has(ev.group_id))) {
+              eligibleEventMap.set(ev.id, ev);
+            }
+          }
+          for (const d of eventData) {
+            const evObj: any = Array.isArray(d.events) ? d.events[0] : d.events;
+            if (evObj?.id) {
+              eligibleEventMap.set(evObj.id, evObj);
+            }
+          }
+
+          const eligibleEvents = Array.from(eligibleEventMap.values()).sort((a: any, b: any) =>
+            `${a.date}T${a.start_time}`.localeCompare(`${b.date}T${b.start_time}`)
+          );
           const eventAttendance: Record<string, boolean> = {};
           let mMeal = "";
           let mDiet = "";
 
-          if (eventData) {
-            // Sort by events date and start_time to show in order
+          if (eventData.length > 0) {
             const sortedEventData = [...eventData].sort((a: any, b: any) => {
               const aEv = a.events;
               const bEv = b.events;
               if (!aEv || !bEv) return 0;
-              const aDateTime = `${aEv.date}T${aEv.start_time}`;
-              const bDateTime = `${bEv.date}T${bEv.start_time}`;
-              return aDateTime.localeCompare(bDateTime);
+              return `${aEv.date}T${aEv.start_time}`.localeCompare(`${bEv.date}T${bEv.start_time}`);
             });
 
-            eligibleEvents = sortedEventData.map((d: any) => d.events).filter(Boolean);
             sortedEventData.forEach((d: any) => {
               if (d.is_attending !== null) {
                 eventAttendance[d.event_id] = d.is_attending;

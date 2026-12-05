@@ -36,7 +36,6 @@ Lists cash registries, Venmo/Zelle handles, and curated item stores:
     "enabled": true,
     "title": "Honeymoon Adventure Fund",
     "subtitle": "Contribute directly toward our honeymoon adventures via Venmo or Zelle.",
-    "target_amount": 5000,
     "initial_raised": 1450,
     "venmo_handle": "@Alexis-Fortini",
     "venmo_qr_image": "/images/venmo-qr.png",
@@ -45,21 +44,23 @@ Lists cash registries, Venmo/Zelle handles, and curated item stores:
     "zelle_phone": "425-283-7699",
     "payment_url": "https://venmo.com/?txn=pay&recipients=Alexis-Fortini&note=Honeymoon%20Fund"
   },
+  "hide_registry_items": false,
   "items": [],
   "stores": []
 }
 ```
+* `hide_registry_items`: Set to `true` to hide the curated gift catalog and show only the Honeymoon Fund.
 
 ### 3. Schedule Timelines (`weekend.json` & `dj_lineup.json`)
 Defines the landing page timeline descriptions and late-night DJ events:
 * Set times, track references, and locations.
-* Dress code tooltip details can be specified by separating sections with a colon (`:`). The component [TheWeekend.tsx](file:///Users/alexisfortini/Documents/Python/Wedding/src/components/TheWeekend.tsx) parses strings containing `:` to show elegant popovers.
+* Dress code tooltip details can be specified by separating sections with a colon (`:`). The component [TheWeekend.tsx](src/components/TheWeekend.tsx) parses strings containing `:` to show elegant popovers.
 
 ---
 
 ## 📷 Dynamic Image Positioning & Zoom (Scale & Shift)
 
-To ensure background images align perfectly across different screen sizes, the project uses a custom image positioning system in [imageHelper.ts](file:///Users/alexisfortini/Documents/Python/Wedding/src/lib/imageHelper.ts) and [globals.css](file:///Users/alexisfortini/Documents/Python/Wedding/src/app/globals.css).
+To ensure background images align perfectly across different screen sizes, the project uses a custom image positioning system in [imageHelper.ts](src/lib/imageHelper.ts) and [globals.css](src/app/globals.css).
 
 ### The Configuration (`images.json`)
 Each page background supports distinct scale (zoom) and offset (position shifts) parameters for both desktop and mobile viewports:

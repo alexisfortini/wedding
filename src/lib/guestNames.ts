@@ -5,9 +5,14 @@ export function normalizeGuestName(name: string) {
 
 const nicknameGroups = [
   ["frankie", "franklin", "frank"], ["zac", "zach", "zachary"],
-  ["becky", "rebecca", "becca"], ["dan", "daniel"], ["matt", "matthew"],
+  ["becky", "rebecca", "becca"], ["cleota", "nana"],
+  ["dan", "daniel"], ["matt", "matthew"],
   ["tom", "thomas"], ["tim", "timothy"], ["alex", "alexis", "alexander", "alexandra"],
-  ["sam", "samuel", "samantha"],
+  ["sam", "samuel", "samantha"], ["ben", "benjamin"], ["joe", "joseph"],
+  ["chris", "christopher"], ["nick", "nicholas"], ["pete", "peter"],
+  ["jeff", "jeffrey"], ["dave", "david"], ["jim", "james"],
+  ["john", "johnny", "jon", "jonathan"], ["debbie", "debra", "deborah"],
+  ["sophie", "sophie grace"], ["millie", "millie marie"], ["mike", "michael"],
 ];
 
 export function matchGuestNames<T extends { first_name: string; last_name: string }>(rows: T[], first: string, last: string) {

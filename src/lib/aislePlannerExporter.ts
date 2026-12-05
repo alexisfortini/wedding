@@ -100,9 +100,9 @@ export function exportToAislePlanner(
           const matched = mealsList.find((m: any) => m.key === ceremonyRSVP.meal_choice);
           if (matched) displayMeal = matched.label;
         } else {
-          if (ceremonyRSVP.meal_choice === "beef") displayMeal = "Braised Short Rib";
-          else if (ceremonyRSVP.meal_choice === "fish") displayMeal = "Seared Halibut";
-          else if (ceremonyRSVP.meal_choice === "veg") displayMeal = "Roasted King Oyster Mushroom";
+          if (ceremonyRSVP.meal_choice === "chicken") displayMeal = "Braised Chicken";
+          else if (ceremonyRSVP.meal_choice === "fish") displayMeal = "Seared Sea Bass";
+          else if (ceremonyRSVP.meal_choice === "veg") displayMeal = "Roasted King Oyster Mushroom (V/GF)";
         }
         notesParts.push(`Meal: ${displayMeal}`);
       }

@@ -104,7 +104,7 @@ All tables have RLS enabled in Supabase to protect data from unauthorized delete
 * **Guests Update**: Public users can update guest RSVP information (`UPDATE CHECK (true)`).
 * **Plus-One Management**: Public users are permitted to insert or delete guest records *only if* the record has `is_plus_one = true` (`INSERT WITH CHECK (is_plus_one = true)`).
 * **Events Updates**: Public users can insert or update entries in `guest_events` to log their event RSVP choices (`INSERT/UPDATE WITH CHECK (true)`).
-* **Fund Contributions**: Public guests can submit self-reported Venmo/Zelle contributions (`INSERT WITH CHECK (true)`). Updates and deletes are restricted or handled via the verified admin route.
+* **Fund Contributions**: Direct anonymous access to `fund_contributions` is revoked (`scripts/harden-sensitive-tables.sql`); public guest submissions and totals go through the server-side `/api/fund-contributions` endpoint, while updates and deletes require admin authentication.
 * **Configurations**: Direct public inserts, updates, or deletes to `site_configs` are entirely blocked by default.
 
 ---
@@ -113,7 +113,7 @@ All tables have RLS enabled in Supabase to protect data from unauthorized delete
 
 Because public write actions are restricted, the Admin dashboard performs save actions via server-side API routes that authenticate using the private `SUPABASE_SERVICE_ROLE_KEY` (bypassing RLS):
 
-* **`/api/fund-contributions`** 🎁: Manages guest contributions (GET list & total, POST new self-report, PATCH verify/public status, DELETE contribution) with offline JSON fallback.
+* **`/api/fund-contributions`** 🎁: Manages guest contributions (GET list & total, POST new self-report, PATCH verify/public status, DELETE contribution) using `fund_contributions` (falling back to `site_configs` key `fund_contributions` only if the table does not exist).
 * **`/api/save-site-config`** 💾: Performs upserts on the `site_configs` table (e.g. updating FAQs, map markers, image crop adjustments, or general parameters).
 * **`/api/get-site-config`** 🔑: Securely reads configs from `site_configs` (allowing configurations to bypass client RLS blockers).
 * **`/api/sync-supabase-to-local`** 🔄: Synchronizes live `site_configs` to `/config/ui/` and writes a full JSON dump of all Supabase tables (`parties`, `guests`, `groups`, `guest_groups`, `events`, `guest_events`, `site_configs`) to `database_backups/supabase_backup.json`. Guest, party, group, event, and RSVP data is stored exclusively in live Supabase.

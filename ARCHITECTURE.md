@@ -52,7 +52,7 @@ Supabase is the single source of truth for all guest, party, group, event, RSVP,
 ## 💫 Premium Component Mechanics
 
 ### 1. Liquid Glass frosted UI
-Frosted overlays are established in [globals.css](file:///Users/alexisfortini/Documents/Python/Wedding/src/app/globals.css) and applied across card containers:
+Frosted overlays are established in [globals.css](src/app/globals.css) and applied across card containers:
 ```css
 .glass-panel {
   background: rgba(253, 251, 247, 0.7); /* Translucent cream */
@@ -63,7 +63,7 @@ Frosted overlays are established in [globals.css](file:///Users/alexisfortini/Do
 ```
 
 ### 2. Sequential Gallery Loading
-To prevent layout shifts and flash-in styling during image load sequences, [GalleryGrid.tsx](file:///Users/alexisfortini/Documents/Python/Wedding/src/components/GalleryGrid.tsx) implements stateful cascade loaders:
+To prevent layout shifts and flash-in styling during image load sequences, [GalleryGrid.tsx](src/components/GalleryGrid.tsx) implements stateful cascade loaders:
 * A `loadedImages` record tracks images as they decode.
 * A sequential timer increments the `maxVisibleIndex` every 35ms, causing pre-loaded elements to fade in numerically.
 * A `hasFinishedCascade` flag locks the visibility to `"show"` once the animation concludes or a 2.5s safety timeout triggers, preventing page elements from reflow issues during updates.

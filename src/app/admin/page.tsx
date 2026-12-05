@@ -907,16 +907,18 @@ export default function AdminPage() {
       // Save guest to database
       await mockDatabase.saveGuest(guestToSave);
 
-      // Update group mappings
-      // 1. Remove all old group links for this guest
-      const currentMappings = guestGroups.filter(gg => gg.guest_id === guestId);
-      for (const gg of currentMappings) {
-        await mockDatabase.removeGuestFromGroup(guestId, gg.group_id);
+      // Update group mappings (diff only so unchanged private event RSVPs are preserved)
+      const currentGroupIds = new Set(guestGroups.filter(gg => gg.guest_id === guestId).map(gg => gg.group_id));
+      const selectedGroupIds = new Set(newGuestData.selectedGroups);
+      for (const groupId of currentGroupIds) {
+        if (!selectedGroupIds.has(groupId)) {
+          await mockDatabase.removeGuestFromGroup(guestId, groupId);
+        }
       }
-
-      // 2. Add selected ones
-      for (const groupId of newGuestData.selectedGroups) {
-        await mockDatabase.addGuestToGroup(guestId, groupId);
+      for (const groupId of selectedGroupIds) {
+        if (!currentGroupIds.has(groupId)) {
+          await mockDatabase.addGuestToGroup(guestId, groupId);
+        }
       }
 
       // Clean up state
@@ -3285,7 +3287,18 @@ export default function AdminPage() {
               Guests: {(() => {
                 const active = nonPlannerGuests.filter(g => g.rsvp_status !== "declined");
                 const min = active.length;
-                const max = min + active.reduce((sum, g) => sum + (g.plus_ones_allowed || 0), 0);
+                const filledPlusOnesByParent = new Map<string, number>();
+                for (const g of active) {
+                  if (g.is_plus_one && g.parent_guest_id) {
+                    filledPlusOnesByParent.set(g.parent_guest_id, (filledPlusOnesByParent.get(g.parent_guest_id) || 0) + 1);
+                  }
+                }
+                const remainingPlusOnes = active.reduce((sum, g) => {
+                  const allowed = g.plus_ones_allowed || 0;
+                  const filled = filledPlusOnesByParent.get(g.id) || 0;
+                  return sum + Math.max(0, allowed - filled);
+                }, 0);
+                const max = min + remainingPlusOnes;
                 return min === max ? min : `${min}-${max}`;
               })()} | Groups: {nonPlannerParties.length} | Events: {events.length}
             </span>
