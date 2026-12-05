@@ -22,9 +22,9 @@ Welcome to a premium, elegant, and highly customizable Next.js wedding invitatio
 
 ## 📂 Project Structure & Configurations
 
-All static content, layouts, guest list seeds, and credentials are kept in a single location: `/config/`. If a fresh clone is built, template files are automatically copied from `/config.default/` to `/config/` so the site compiles out-of-the-box.
+UI layout/copy fallback settings are kept in `/config/ui/`. If a fresh clone is built, template UI files are automatically copied from `/config.default/ui/` to `/config/ui/` so the site compiles out-of-the-box. Guest, party, group, event, and RSVP data lives exclusively in **live Supabase** (no local guest seed JSON files are used).
 
-### 1. Website Settings (`/config/ui/`)
+### 1. Website UI Fallback Settings (`/config/ui/`)
 * **`general.json`** 📝: Partner names, wedding date, location string, RSVP open dates, and deadline notifications.
 * **`admin.json`** 🔐: List of authorized administrators and the passcode used to log into the admin dashboard (defaults to `indio2027`).
 * **`faq.json`** ❓: Styled Q&A lists including dress codes, plus-one policies, parking exceptions, and shoes suitable for grass lawns.
@@ -34,11 +34,6 @@ All static content, layouts, guest list seeds, and credentials are kept in a sin
 * **`travel.json`** ✈️: Airports, travel tips, hotel room blocks, and recommended dining/activity lists.
 * **`registry.json`** 🎁: Registry cash funds, target descriptions, and dynamic button actions.
 * **`map.json`** 📍: Coordinates, marker details (hotels, airports, venue), custom colors, and zoom levels.
-
-### 2. Database Seeds (`/config/db/`)
-* **`groups.json`** 🏷️: Restricted guest segments (e.g., `Estate Guests`, `Rehearsal Dinner`, `Bachelor Party`).
-* **`events.json`** 📅: Full events schedule defining dates, timings, locations, dress codes, and visibility group gates.
-* **`guests.json`** 👥: Nestable guest list grouped by household/party, mapping first/last names, contact details, mailing addresses, and group tags.
 
 ---
 
@@ -62,13 +57,13 @@ npm run dev
 ```
 Open **[http://localhost:3000](http://localhost:3000)** in your browser to view the website.
 
-### 3. Sync Database Configurations
-To pull the latest cloud database configurations locally, or push local seed modifications back to Supabase:
-* **Pull cloud data locally**:
+### 3. Sync UI Configs & Backups
+To download a full database backup (`database_backups/supabase_backup.json`) and latest UI configs (`config/ui/`) locally, or push local UI config modifications back to Supabase:
+* **Pull cloud UI configs & full database backup locally**:
   ```bash
   node scratch/download_data.js
   ```
-* **Push local configs to cloud**:
+* **Push local UI configs to cloud**:
   ```bash
   node scratch/sync_ui_to_supabase.js
   ```
@@ -86,9 +81,10 @@ npm run build
 The project is fully Dockerized and optimized for hosting on **Google Cloud Run**.
 
 To build the container and deploy the service to your active Google Cloud project:
-```bash
-./scripts/deploy.sh
+```powershell
+.\scripts\deploy.ps1
 ```
+(Or `./scripts/deploy.sh` on macOS/Linux.)
 
 ---
 

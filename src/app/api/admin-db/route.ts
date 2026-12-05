@@ -292,44 +292,6 @@ export async function POST(req: Request) {
         }
       }
     }
-    else if (action === "resetToSeeds") {
-      const { seedPayload: payload, seedUiConfigs } = await import("@/lib/databaseSeeds");
-      // Clear database tables
-      { const { error } = await supabase.from("guest_events").delete().neq("event_id", "00000000-0000-0000-0000-000000000000"); if (error) throw error; }
-      { const { error } = await supabase.from("guest_groups").delete().neq("group_id", "00000000-0000-0000-0000-000000000000"); if (error) throw error; }
-      { const { error } = await supabase.from("events").delete().neq("id", "00000000-0000-0000-0000-000000000000"); if (error) throw error; }
-      { const { error } = await supabase.from("groups").delete().neq("id", "00000000-0000-0000-0000-000000000000"); if (error) throw error; }
-      { const { error } = await supabase.from("guests").delete().neq("id", "00000000-0000-0000-0000-000000000000"); if (error) throw error; }
-      { const { error } = await supabase.from("parties").delete().neq("id", "00000000-0000-0000-0000-000000000000"); if (error) throw error; }
-
-      // Insert seeds
-      if (payload.parties && payload.parties.length > 0) {
-        const { error } = await supabase.from("parties").insert(payload.parties);
-        if (error) throw error;
-      }
-      if (payload.guests && payload.guests.length > 0) {
-        const { error } = await supabase.from("guests").insert(payload.guests);
-        if (error) throw error;
-      }
-      if (payload.groups && payload.groups.length > 0) {
-        const { error } = await supabase.from("groups").insert(payload.groups);
-        if (error) throw error;
-      }
-      if (payload.events && payload.events.length > 0) {
-        const { error } = await supabase.from("events").insert(payload.events);
-        if (error) throw error;
-      }
-      if (payload.guest_groups && payload.guest_groups.length > 0) {
-        const { error } = await supabase.from("guest_groups").insert(payload.guest_groups);
-        if (error) throw error;
-      }
-      if (payload.guest_events && payload.guest_events.length > 0) {
-        const { error } = await supabase.from("guest_events").insert(payload.guest_events);
-        if (error) throw error;
-      }
-      const { error: configError } = await supabase.from("site_configs").upsert(seedUiConfigs.map(config => ({ ...config, updated_at: new Date().toISOString() })));
-      if (configError) throw configError;
-    }
     else {
       return NextResponse.json({ success: false, error: `Unknown action: ${action}` }, { status: 400 });
     }

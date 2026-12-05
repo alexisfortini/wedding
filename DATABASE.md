@@ -116,4 +116,4 @@ Because public write actions are restricted, the Admin dashboard performs save a
 * **`/api/fund-contributions`** 🎁: Manages guest contributions (GET list & total, POST new self-report, PATCH verify/public status, DELETE contribution) with offline JSON fallback.
 * **`/api/save-site-config`** 💾: Performs upserts on the `site_configs` table (e.g. updating FAQs, map markers, image crop adjustments, or general parameters).
 * **`/api/get-site-config`** 🔑: Securely reads configs from `site_configs` (allowing configurations to bypass client RLS blockers).
-* **`/api/sync-supabase-to-local`** 🔄: An endpoint enabling administrators to trigger a JSON seed save operation directly on the container.
+* **`/api/sync-supabase-to-local`** 🔄: Synchronizes live `site_configs` to `/config/ui/` and writes a full JSON dump of all Supabase tables (`parties`, `guests`, `groups`, `guest_groups`, `events`, `guest_events`, `site_configs`) to `database_backups/supabase_backup.json`. Guest, party, group, event, and RSVP data is stored exclusively in live Supabase.

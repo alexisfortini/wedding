@@ -329,9 +329,5 @@ export const mockDatabase = {
     if (!data.success) {
       throw new Error(data.error || "Failed to delete contribution");
     }
-  },
-
-  resetToSeeds: async (): Promise<void> => {
-    await adminDbWrite("resetToSeeds", {});
   }
 };

@@ -24,7 +24,7 @@ The production site is containerized using a multi-stage Docker build and deploy
 
 ### Guest-list connection failures
 
-If invitations cannot load, inspect the **Wedding** project in the Supabase dashboard first. A paused project can cause its API hostname to stop resolving. Resume the existing project; do not reset seeds or create a replacement database to address an outage. Wait for the project and its Data API to finish starting before retrying sign-in. During startup, gateway errors or a temporary schema-cache error can occur even while tables appear in the dashboard.
+If invitations cannot load, inspect the **Wedding** project in the Supabase dashboard first. A paused project can cause its API hostname to stop resolving. Resume the existing project; do not create a replacement database to address an outage. Wait for the project and its Data API to finish starting before retrying sign-in. During startup, gateway errors or a temporary schema-cache error can occur even while tables appear in the dashboard.
 
 The public URL and anonymous key must belong to the same project. The service-role/secret key is server-only. Next.js embeds public variables in browser builds, so changed credentials require restarting local development and an approved rebuild/deployment for production.
 
@@ -44,8 +44,12 @@ gcloud scheduler jobs pause wedding-database-activity --project wedding-497923 -
 
 To restart it, replace `pause` with `resume`. The job is managed separately from website deployment, so normal releases do not recreate or disable it.
 
-### The Deployment Script (`scripts/deploy.sh`)
+### The Deployment Scripts (`scripts/deploy.ps1` / `scripts/deploy.sh`)
 Running the script executes the complete build sequence:
+```powershell
+.\scripts\deploy.ps1
+```
+Or on macOS/Linux:
 ```bash
 ./scripts/deploy.sh
 ```
@@ -57,34 +61,32 @@ Running the script executes the complete build sequence:
 
 ## 🔄 Local-Cloud Synchronization Workflows
 
-Because the administrator can edit general configurations directly in the live Admin portal, a mismatch can occur if you run a deployment that overwrites changes with local files. Use the sync scripts inside `scratch/` to manage configurations.
+Because the administrator can edit UI configurations directly in the live Admin portal, a mismatch can occur if you run a deployment that overwrites changes with stale local UI files. Use the sync scripts inside `scratch/` to manage UI configurations and local database backups.
 
 ```mermaid
 graph LR
-    LocalConfigs[Local /config Files] -- 1. sync_ui_to_supabase.js --> SupabaseDB[(Supabase Database)]
+    LocalConfigs[Local /config/ui Files] -- 1. sync_ui_to_supabase.js --> SupabaseDB[(Supabase Database)]
     SupabaseDB -- 2. download_data.js --> LocalConfigs
 ```
 
-### 1. Downloading Cloud Changes Locally
-To download the latest guest list entries, RSVP statuses, and layout configs edited on the live admin portal:
+### 1. Downloading Cloud Changes & Full Backup Locally
+To download the latest UI configs (`config/ui/`) and write a full raw JSON backup of all Supabase tables (`parties`, `guests`, `groups`, `guest_groups`, `events`, `guest_events`, `site_configs`) to `database_backups/supabase_backup.json`:
 ```bash
 node scratch/download_data.js
 ```
-This overwrites files in `/config/ui/` and `/config/db/` and writes a raw JSON backup file to `/database_backups/supabase_backup.json`.
 
-### 2. Uploading Local Configs to Cloud
-To override cloud database configs with local modifications:
+### 2. Uploading Local UI Configs to Cloud
+To override cloud `site_configs` UI entries with local `/config/ui/` modifications:
 ```bash
 node scratch/sync_ui_to_supabase.js
 ```
-This updates the configs inside Supabase's `site_configs` table.
+This updates the UI configs inside Supabase's `site_configs` table (it never touches guest, party, event, or RSVP tables).
 
 ---
 
-## 👥 Seed Database Initializations
+## 👥 Fresh Database Initializations & Disaster Recovery
 
-If you are setting up a fresh Supabase database instance:
+If you are setting up a fresh Supabase database instance or recovering from an outage:
 1. Copy the tables and schema from `schema.sql` into the Supabase SQL editor.
 2. Enable Row-Level Security policies by executing the queries inside `supabase_rls_policies.sql`.
-3. Log into your wedding website `/admin` dashboard.
-4. Go to the **Backups** tab and click **Reset to JSON Seeds** to write the guest seeds (`guests.json`), event seed files (`events.json`), and visibility tags (`groups.json`) directly into the tables.
+3. Log into your wedding website `/admin` dashboard and use the **Backups** tab (**Cloud Restore Points** or **Restore From File** with a JSON backup from `database_backups/`). Guest, party, group, and event data lives exclusively in Supabase (no local guest seed files exist).

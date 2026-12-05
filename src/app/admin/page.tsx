@@ -1157,13 +1157,17 @@ export default function AdminPage() {
   };
 
   const handleSyncSupabaseToLocal = async () => {
-    if (!confirm("Are you sure you want to download current Supabase data and overwrite your local JSON configuration files? This will overwrite your local configuration files (in config/db/ and config/ui/) with the data currently stored in Supabase.")) {
+    if (!confirm("Download current Supabase UI configurations to config/ui/ and write a full database backup to database_backups/supabase_backup.json? (Live guest, party, event, and RSVP records remain exclusively in Supabase.)")) {
       return;
     }
 
     setIsSyncing(true);
     try {
-      const res = await fetch("/api/sync-supabase-to-local", { method: "POST" });
+      const currentPasscode = sessionStorage.getItem("wedding_admin_passcode") || "";
+      const res = await fetch("/api/sync-supabase-to-local", {
+        method: "POST",
+        headers: { "x-admin-passcode": currentPasscode }
+      });
       const data = await res.json();
       if (data.success) {
         alert(data.message + (data.files ? `\n\nUpdated files: ${data.files.join(", ")}` : ""));
@@ -4430,26 +4434,7 @@ export default function AdminPage() {
                       }`}
                     >
                       <Database size={14} className={isSyncing ? "animate-spin" : ""} />
-                      {isSyncing ? "Syncing..." : "Sync Supabase to Local Config"}
-                    </button>
-
-                    <button
-                      onClick={async () => {
-                        if (confirm("Are you sure you want to sync all local config files to Supabase? This will overwrite the live Supabase database and site configurations with your local files.")) {
-                          try {
-                            await mockDatabase.resetToSeeds();
-                            alert("Successfully synchronized local configurations to Supabase! Reloading page...");
-                            window.location.reload();
-                          } catch (err) {
-                            console.error("Failed to sync local config to Supabase:", err);
-                            alert("Error syncing local config to Supabase.");
-                          }
-                        }
-                      }}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-terracotta text-cream text-xs uppercase tracking-widest rounded-sm hover:bg-olive hover:text-white transition-all cursor-pointer font-semibold shadow-sm text-center"
-                    >
-                      <RotateCcw size={14} />
-                      SYNC LOCAL CONFIG TO SUPABASE
+                      {isSyncing ? "Syncing..." : "Sync UI Configs & Backup to Local"}
                     </button>
 
                     <button

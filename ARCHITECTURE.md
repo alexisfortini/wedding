@@ -19,8 +19,8 @@ This document outlines the technical design, routing structure, and component in
 ## 📂 Codebase Directory Layout
 
 ```
-├── config/                 # Active website configurations & data
-├── config.default/         # Template fallback configurations
+├── config/                 # Active UI fallback configurations (/config/ui/)
+├── config.default/         # Template UI fallback configurations (/config.default/ui/)
 ├── database_backups/       # Supabase backup JSON dumps
 ├── docs/                   # Technical documentation guides
 ├── public/                 # Static media assets, icons, and fonts
@@ -34,27 +34,18 @@ This document outlines the technical design, routing structure, and component in
 
 ---
 
-## 🔄 Dual-Database Mode Architecture
+## 🔄 Database & UI Configuration Architecture
 
-To support zero-config cloning, local testing, and database-first production deployments, the app uses a dual-engine architecture in [mockDatabase.ts](file:///Users/alexisfortini/Documents/Python/Wedding/src/lib/mockDatabase.ts):
+Supabase is the single source of truth for all guest, party, group, event, RSVP, and contribution records (managed via [mockDatabase.ts](src/lib/mockDatabase.ts) and server-side API routes).
 
-```mermaid
-graph TD
-    A[Component Mounts] --> B{Are Supabase Env Keys Present?}
-    B -- Yes --> C[Connect to Supabase API client]
-    B -- No --> D[SeedTests from config/*.json]
-    D --> E[Read/Write to browser localStorage]
-    C --> F[Enforce Row-Level Security RLS]
-```
-
-### 1. Supabase Mode (Production)
-* Uses `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for client queries.
+### 1. Supabase (Live Data)
+* Uses `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for public client queries.
 * Respects Row-Level Security (RLS) to restrict unauthorized updates.
 * Uses server-side API routes configured with `SUPABASE_SERVICE_ROLE_KEY` to securely bypass RLS for admin portal operations.
 
-### 2. Local-First Mode (Fallback)
-* If environment variables are missing, the client seeds data from `/config/db/guests.json` and writes changes directly to the browser's `localStorage`.
-* This ensures that developers can run and test the complete guest-flow, RSVPs, and admin dashboard locally without setting up any backend.
+### 2. UI Fallback Configs (`/config/ui/`)
+* `config/ui/*.json` files serve purely as build-time fallback defaults for UI copy/layout while live edits live in Supabase `site_configs`.
+* Guest, party, group, and event data is never read from local JSON files or `localStorage`.
 
 ---
 
