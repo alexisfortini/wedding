@@ -20,12 +20,15 @@ Welcome, Agent. This document outlines the architecture, database constraints, d
    * **There is NO `/config/db/`, `guests.json`, `events.json`, `groups.json`, or `resetToSeeds` endpoint.** Agents must **NEVER** create, restore, or edit local guest/event/group JSON seed files, and must never fall back to local JSON or `localStorage` for guest/party/RSVP data.
    * All guest, party, group, event, and RSVP reads and edits MUST go directly to **live Supabase** (either via the `/admin` portal or a script using `SUPABASE_SERVICE_ROLE_KEY` from `.env.local`).
    * Before running any bulk mutation script against Supabase, always save a timestamped full-table backup JSON into `database_backups/`.
+   * **If Supabase is unreachable or paused, STOP and report the error** — never add silent local JSON fallbacks or fabricate local guest/backup files.
 3. **Deploy Config Upload (`.gcloudignore`)**:
    * The `/config/ui/` folder contains essential UI fallback files like `general.json` (Alexis & Kelsey's names and date).
    * We use a customized `.gcloudignore` to **override** `.gitignore` and upload `/config/` to Google Cloud Build.
    * Do **NOT** add `/config/` to `.gcloudignore` or modify `.gcloudignore` without explicit instructions, otherwise the website will build with default placeholders.
 4. **Deploy and Git Push Together**:
    * Whenever a deployment is approved by the user, always commit and push the source code changes to the git repository alongside running `./scripts/deploy.ps1` (Windows) or `./scripts/deploy.sh` (macOS/Linux) to ensure git history and the live build remain synchronized.
+5. **Multi-Machine Sync Before Editing or Deploying**:
+   * Always run `git pull --rebase origin main` and `node scratch/download_data.js` before making edits or deploying, so code stays in sync across machines and gitignored `/config/ui/` is never uploaded stale to Google Cloud Build.
 
 ---
 
