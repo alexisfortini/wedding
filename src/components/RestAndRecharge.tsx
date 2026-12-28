@@ -71,7 +71,7 @@ export default function RestAndRecharge() {
                                 <InfoCard title={hotel.title} icon={Hotel}>
                                     <p>{hotel.description}</p>
                                     {hotel.book_url && (
-                                        <a href={hotel.book_url} className="inline-block mt-4 text-label uppercase tracking-label text-action hover:text-olive transition-colors font-medium border-b border-terracotta/20 pb-0.5">
+                                        <a href={hotel.book_url} target="_blank" rel="noopener noreferrer" className="inline-block mt-4 text-label uppercase tracking-label text-action hover:text-olive transition-colors font-medium border-b border-terracotta/20 pb-0.5">
                                             Book Room
                                         </a>
                                     )}

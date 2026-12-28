@@ -18,7 +18,7 @@ export default function GalleryTeaser() {
       className="relative py-24 md:py-36 text-cream px-6 overflow-hidden"
       style={{ clipPath: "inset(0px)" }}
     >
-      <BackgroundPhoto config={imagesConfig} slot="gallery_teaser" fallback="/photos/engagement/K%26A%20Engagement%20highlights-1.jpg" />
+      <BackgroundPhoto config={imagesConfig} slot="gallery_teaser" fallback="/photos/engagement/K%26A%20Engagement%20Shoot-88.jpg" />
       {/* Light dark overlay to ensure readability */}
       <div className="absolute inset-0 bg-charcoal/40 pointer-events-none"></div>
 

@@ -6,7 +6,9 @@ import { useEffect, useRef } from "react";
 export function useDialog(open: boolean, onClose: () => void, lockScroll = true) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;

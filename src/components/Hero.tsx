@@ -29,7 +29,7 @@ export default function HeroSection() {
 
     return (
         <section ref={ref} className="relative w-full min-h-svh py-28 md:py-32 flex items-center justify-center overflow-hidden bg-cream px-6" style={{ clipPath: "inset(0px)" }}>
-            <BackgroundPhoto config={imagesConfig} slot="hero" fallback="/photos/engagement/K%26A%20Engagement%20highlights-2.jpg" eager>
+            <BackgroundPhoto config={imagesConfig} slot="hero" fallback="/photos/engagement/K%26A%20Engagement%20Shoot-135.jpg" eager>
                 <div className="absolute inset-0 bg-gradient-to-b from-charcoal/25 via-charcoal/40 to-charcoal/65"></div>
             </BackgroundPhoto>
 

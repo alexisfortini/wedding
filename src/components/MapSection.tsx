@@ -92,8 +92,8 @@ export default function MapSection() {
     return venue ? { id: 'venue', name: venue.name, lat: venue.lat, lng: venue.lng } : {
       id: 'venue',
       name: 'The Bougainvillea Estate',
-      lat: 33.682,
-      lng: -116.237
+      lat: 33.6868,
+      lng: -116.2639
     };
   });
   const [customOriginInput, setCustomOriginInput] = useState('');
@@ -124,7 +124,7 @@ export default function MapSection() {
 
   const handleGoHome = () => {
     const venue = baseLocations.find(l => l.id === 'venue');
-    const center = venue ? [venue.lng, venue.lat] : [-116.237, 33.682];
+    const center = venue ? [venue.lng, venue.lat] : [-116.2639, 33.6868];
     mapRef?.flyTo({ center, zoom: 15, duration: reduceMotion ? 0 : 1200, pitch: 45 });
   };
 
@@ -151,8 +151,8 @@ export default function MapSection() {
     setOriginLocation(venue ? { id: 'venue', name: venue.name, lat: venue.lat, lng: venue.lng } : {
       id: 'venue',
       name: 'The Bougainvillea Estate',
-      lat: 33.682,
-      lng: -116.237
+      lat: 33.6868,
+      lng: -116.2639
     });
     
     // 5. Clear AI geocoded markers
@@ -675,8 +675,8 @@ export default function MapSection() {
                   setOriginLocation(venue ? { id: 'venue', name: venue.name, lat: venue.lat, lng: venue.lng } : {
                     id: 'venue',
                     name: 'The Bougainvillea Estate',
-                    lat: 33.682,
-                    lng: -116.237
+                    lat: 33.6868,
+                    lng: -116.2639
                   });
                 }}
                 className="text-muted hover:text-charcoal/80 font-sans text-label uppercase tracking-label font-semibold"
@@ -698,7 +698,7 @@ export default function MapSection() {
                       if (activeDestination) handleGetDirections(activeDestination, newOrigin);
                     } else if (val === 'venue') {
                       const venue = baseLocations.find(l => l.id === 'venue');
-                      const newOrigin = venue ? { id: 'venue', name: venue.name, lat: venue.lat, lng: venue.lng } : { id: 'venue', name: 'The Bougainvillea Estate', lat: 33.682, lng: -116.237 };
+                      const newOrigin = venue ? { id: 'venue', name: venue.name, lat: venue.lat, lng: venue.lng } : { id: 'venue', name: 'The Bougainvillea Estate', lat: 33.6868, lng: -116.2639 };
                       setOriginLocation(newOrigin);
                       if (activeDestination) handleGetDirections(activeDestination, newOrigin);
                     } else if (val.startsWith('ai-origin-')) {

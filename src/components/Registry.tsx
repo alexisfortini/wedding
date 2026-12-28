@@ -78,7 +78,7 @@ export default function Registry() {
       style={{ clipPath: "inset(0px)" }}
     >
       {/* Background Image & Overlay */}
-      <BackgroundPhoto config={imagesConfig} slot="registry" fallback="/photos/engagement/K%26A%20Engagement%20highlights-6.jpg" />
+      <BackgroundPhoto config={imagesConfig} slot="registry" fallback="/photos/engagement/K%26A%20Engagement%20highlights-3.jpg" />
       <div className="absolute inset-0 bg-charcoal/60 pointer-events-none"></div>
 
       {/* Main Section Content */}

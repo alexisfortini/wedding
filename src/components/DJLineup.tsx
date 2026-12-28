@@ -23,7 +23,7 @@ export default function DJLineup() {
       className="relative py-16 md:py-24 text-cream px-6 overflow-hidden"
       style={{ clipPath: "inset(0px)" }}
     >
-      <BackgroundPhoto config={imagesConfig} slot="dj_lineup" fallback="/photos/engagement/K%26A%20Engagement%20highlights-5.jpg" />
+      <BackgroundPhoto config={imagesConfig} slot="dj_lineup" fallback="/photos/engagement/K%26A%20Engagement%20Shoot-34.jpg" />
       {/* Editorial warm overlay for desert sunset vibe */}
       <div className="absolute inset-0 bg-gradient-to-b from-charcoal/70 via-charcoal/60 to-charcoal/85 pointer-events-none"></div>
 

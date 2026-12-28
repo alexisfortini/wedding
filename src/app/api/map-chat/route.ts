@@ -16,7 +16,7 @@ const SYSTEM_PROMPT = `You are the Map Voyager for Alexis & Kelsey's wedding in 
 Help guests find locations and get directions.
 
 Context:
-- Wedding Venue: The Bougainvillea Estate (33.682, -116.237).
+- Wedding Venue: The Bougainvillea Estate (33.6868, -116.2639).
 - Airport: PSP (33.829, -116.506).
 
 Mandatory Rules:
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
             url.searchParams.append('access_token', token);
             url.searchParams.append('types', 'poi,address,place');
             url.searchParams.append('limit', '5');
-            url.searchParams.append('proximity', '-116.237,33.682');
+            url.searchParams.append('proximity', '-116.2639,33.6868');
             url.searchParams.append('bbox', '-116.70,33.50,-116.10,33.90');
 
             const response = await fetch(url.toString(), { signal: AbortSignal.timeout(10000) });
@@ -116,7 +116,7 @@ export async function POST(req: Request) {
 
             // Geocode origin if coordinates are not provided
             if (!orig) {
-              const url = `${MAPBOX_SEARCH_URL}?q=${encodeURIComponent(origin)}&access_token=${token}&limit=1&proximity=-116.237,33.682`;
+              const url = `${MAPBOX_SEARCH_URL}?q=${encodeURIComponent(origin)}&access_token=${token}&limit=1&proximity=-116.2639,33.6868`;
               try {
                 const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
                 if (!res.ok) throw new Error('Map service unavailable');
@@ -134,7 +134,7 @@ export async function POST(req: Request) {
 
             // Geocode destination if coordinates are not provided
             if (!dest) {
-              const url = `${MAPBOX_SEARCH_URL}?q=${encodeURIComponent(destination)}&access_token=${token}&limit=1&proximity=-116.237,33.682`;
+              const url = `${MAPBOX_SEARCH_URL}?q=${encodeURIComponent(destination)}&access_token=${token}&limit=1&proximity=-116.2639,33.6868`;
               try {
                 const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
                 if (!res.ok) throw new Error('Map service unavailable');

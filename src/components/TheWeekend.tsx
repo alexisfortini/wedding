@@ -273,7 +273,7 @@ export default function TheWeekend({ guest }: { guest: any }) {
 
   return (
     <section id="weekend" className="relative py-16 md:py-24 px-6 overflow-hidden border-t border-olive/10" style={{ clipPath: "inset(0px)" }}>
-      <BackgroundPhoto config={imagesConfig} slot="weekend" fallback="/photos/engagement/K%26A%20Engagement%20highlights-7.jpg" />
+      <BackgroundPhoto config={imagesConfig} slot="weekend" fallback="/photos/engagement/K%26A%20Engagement%20Shoot-126.jpg" />
       <div className="absolute inset-0 bg-cream/95 pointer-events-none backdrop-blur-[2px]"></div>
       <div className="relative max-w-4xl mx-auto z-10">
         <motion.div

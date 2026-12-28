@@ -31,11 +31,15 @@ export default function RSVPForm({ guest }: { guest: any }) {
   const [imagesConfig, setImagesConfig] = useState(imagesConfigDefault);
   const [mealsConfig, setMealsConfig] = useState<any>(mealsConfigDefault);
   const [generalConfig, setGeneralConfig] = useState(generalConfigDefault);
+  const [configLoaded, setConfigLoaded] = useState(false);
 
   useEffect(() => {
     mockDatabase.getSiteConfig("images", imagesConfigDefault).then(setImagesConfig);
     mockDatabase.getSiteConfig("meals", mealsConfigDefault).then(setMealsConfig);
-    mockDatabase.getSiteConfig("general", generalConfigDefault).then(setGeneralConfig);
+    mockDatabase.getSiteConfig("general", generalConfigDefault).then(cfg => {
+      setGeneralConfig(cfg);
+      setConfigLoaded(true);
+    });
   }, []);
 
   // Map of guestId -> eligible events list
@@ -340,7 +344,7 @@ export default function RSVPForm({ guest }: { guest: any }) {
       const unselected = Object.values(rsvps).filter(r => {
         // Skip virtual plus-ones if they aren't bringing one
         if (r.is_plus_one) {
-          return hasPlusOne[r.parent_guest_id || ""] && r.is_attending === null;
+          return hasPlusOne[r.parent_guest_id || ""] && rsvps[r.parent_guest_id || ""]?.is_attending === true && r.is_attending === null;
         }
         return r.is_attending === null;
       });
@@ -348,6 +352,22 @@ export default function RSVPForm({ guest }: { guest: any }) {
       if (unselected.length > 0) {
         setValidationError("Please select whether each guest in your party is Attending or Declined.");
         return;
+      }
+
+      const nameBlockRegex = /[0-9+]/;
+      for (const g of getAttendingGuests()) {
+        const fName = g.first_name.trim();
+        const lName = g.last_name.trim();
+        if (!fName || !lName) {
+          setValidationError("First name and last name are required for all attending guests.");
+          return;
+        }
+        if (nameBlockRegex.test(fName) || nameBlockRegex.test(lName)) {
+          setValidationError(
+            `Names cannot contain numbers or special characters like '+'. Please correct the name for "${g.first_name} ${g.last_name}".`
+          );
+          return;
+        }
       }
 
       if (getAttendingGuests().length === 0) {
@@ -363,9 +383,9 @@ export default function RSVPForm({ guest }: { guest: any }) {
         setValidationError("Please select an age category for all attending guests.");
         return;
       }
-      const missingMeal = attendingGuests.filter(g => !g.meal_choice);
+      const missingMeal = attendingGuests.filter(g => g.age !== "Child" && g.age !== "Infant" && !g.meal_choice);
       if (missingMeal.length > 0) {
-        setValidationError("Please make a meal selection for all attending guests.");
+        setValidationError("Please make a meal selection for all attending adult guests.");
         return;
       }
       setStep(3);
@@ -496,8 +516,8 @@ export default function RSVPForm({ guest }: { guest: any }) {
                   guest_id: plusOneId,
                   event_id: ev.id,
                   is_attending: checked,
-                  meal_choice: checked ? r.meal_choice : null,
-                  dietary_restrictions: checked ? r.dietary_restrictions : null
+                  meal_choice: checked ? (r.meal_choice || null) : null,
+                  dietary_restrictions: checked ? (r.dietary_restrictions || null) : null
                 }, { onConflict: "guest_id,event_id" });
               if (evError) throw evError;
             }
@@ -540,8 +560,8 @@ export default function RSVPForm({ guest }: { guest: any }) {
                 guest_id: r.id,
                 event_id: ev.id,
                 is_attending: checked,
-                meal_choice: checked ? r.meal_choice : null,
-                dietary_restrictions: checked ? r.dietary_restrictions : null
+                meal_choice: checked ? (r.meal_choice || null) : null,
+                dietary_restrictions: checked ? (r.dietary_restrictions || null) : null
               }, { onConflict: "guest_id,event_id" });
             if (evError) throw evError;
           }
@@ -588,7 +608,7 @@ export default function RSVPForm({ guest }: { guest: any }) {
     return today >= new Date(rsvpOpenDateStr);
   })();
 
-  if (loading || loadError) return (
+  if (loading || !configLoaded || loadError) return (
     <section id="rsvp" className="py-16 md:py-24 px-6 bg-cream text-center space-y-4">
       <h2 className="text-4xl font-serif text-charcoal">Response</h2>
       <p role={loadError ? "alert" : "status"} className="font-sans text-copy text-muted">
@@ -604,7 +624,7 @@ export default function RSVPForm({ guest }: { guest: any }) {
       className="relative py-16 md:py-24 px-6 overflow-hidden"
       style={{ clipPath: "inset(0px)" }}
     >
-      <BackgroundPhoto config={imagesConfig} slot="rsvp" fallback="/photos/engagement/K%26A%20Engagement%20highlights-11.jpg" />
+      <BackgroundPhoto config={imagesConfig} slot="rsvp" fallback="/photos/engagement/K%26A%20Engagement%20Shoot-140.jpg" />
       <div className="absolute inset-0 bg-charcoal/60 pointer-events-none"></div>
       <div className="relative max-w-2xl mx-auto z-10">
         <div className="text-center mb-10 md:mb-12">
@@ -646,7 +666,7 @@ export default function RSVPForm({ guest }: { guest: any }) {
           ) : (
             <AnimatePresence mode="wait">
             {/* Step 1: Attendance */}
-            {step === 1 && (
+            {!success && step === 1 && (
               <motion.div
                 key="step1"
                 initial={{ opacity: 0, y: 10 }}
@@ -768,7 +788,8 @@ export default function RSVPForm({ guest }: { guest: any }) {
                 )}
 
                 <div className="pt-6 border-t border-olive/15 mt-4">
-                  <button 
+                  <button
+                    type="button"
                     onClick={handleNext} 
                     className="w-full py-4 bg-action text-cream font-sans text-label uppercase tracking-label hover:bg-action-hover transition-colors duration-500 shadow-card font-semibold rounded-sm"
                   >
@@ -779,7 +800,7 @@ export default function RSVPForm({ guest }: { guest: any }) {
             )}
 
             {/* Step 2: Individual Preferences */}
-            {step === 2 && (
+            {!success && step === 2 && (
               <motion.div
                 key="step2"
                 initial={{ opacity: 0, y: 10 }}
@@ -808,13 +829,19 @@ export default function RSVPForm({ guest }: { guest: any }) {
                           </select>
                         </div>
                         <div className="relative">
-                          <label className="block font-sans text-label uppercase tracking-label text-muted mb-1.5 font-bold">Meal Selection *</label>
+                          <label className="block font-sans text-label uppercase tracking-label text-muted mb-1.5 font-bold">
+                            Meal Selection {g.age === "Child" || g.age === "Infant" ? "(Optional)" : "*"}
+                          </label>
                           <select
                             value={g.meal_choice}
                             onChange={(e) => updateRsvps(g.id, { meal_choice: e.target.value })}
                             className="w-full border-b border-olive/30 bg-transparent py-2 outline-none font-sans text-base focus:border-terracotta transition-colors text-charcoal appearance-none cursor-pointer"
                           >
-                            <option value="" disabled className="bg-cream text-muted">Select a meal option</option>
+                            {g.age === "Child" || g.age === "Infant" ? (
+                              <option value="" className="bg-cream text-muted">No meal needed / Optional</option>
+                            ) : (
+                              <option value="" disabled className="bg-cream text-muted">Select a meal option</option>
+                            )}
                             {(mealsConfig.list || []).map((meal: any) => (
                               <option key={meal.key} value={meal.key} className="bg-cream text-charcoal">
                                 {meal.label}
@@ -891,13 +918,15 @@ export default function RSVPForm({ guest }: { guest: any }) {
                 )}
 
                 <div className="flex space-x-4 pt-6 border-t border-olive/15 mt-4">
-                  <button 
+                  <button
+                    type="button"
                     onClick={handleBack} 
                     className="flex-1 py-4 border border-olive/30 text-olive font-sans text-label uppercase tracking-label hover:bg-olive/5 transition-colors duration-300 rounded-sm"
                   >
                     Back
                   </button>
-                  <button 
+                  <button
+                    type="button"
                     onClick={handleNext} 
                     className="flex-1 py-4 bg-action text-cream font-sans text-label uppercase tracking-label hover:bg-action-hover transition-colors duration-500 font-semibold rounded-sm shadow-card"
                   >
@@ -908,7 +937,7 @@ export default function RSVPForm({ guest }: { guest: any }) {
             )}
 
             {/* Step 3: Mailing & Contact */}
-            {step === 3 && (
+            {!success && step === 3 && (
               <motion.div
                 key="step3"
                 initial={{ opacity: 0, y: 10 }}
@@ -940,7 +969,8 @@ export default function RSVPForm({ guest }: { guest: any }) {
                 )}
 
                 <div className="flex space-x-4 pt-6 border-t border-olive/15 mt-4">
-                  <button 
+                  <button
+                    type="button"
                     disabled={submitting} 
                     onClick={handleBack} 
                     className="flex-1 py-4 border border-olive/30 text-olive font-sans text-label uppercase tracking-label hover:bg-olive/5 transition-colors duration-300 rounded-sm disabled:opacity-50"
@@ -948,6 +978,7 @@ export default function RSVPForm({ guest }: { guest: any }) {
                     Back
                   </button>
                   <button
+                    type="button"
                     disabled={submitting}
                     onClick={handleSubmit}
                     className="flex-[2] relative py-4 bg-action text-cream font-sans text-label uppercase tracking-label hover:bg-action-hover transition-colors duration-500 font-semibold rounded-sm shadow-card disabled:opacity-100 overflow-hidden"
@@ -976,10 +1007,12 @@ export default function RSVPForm({ guest }: { guest: any }) {
             {success && (
               <motion.div
                 key="success"
+                role="status"
                 initial={{ opacity: 0, scale: 0.98 }}
                 animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.98 }}
                 transition={{ duration: 0.5 }}
-                className="absolute inset-0 bg-cream/40 backdrop-blur-sm z-10 flex flex-col items-center justify-center p-8 text-center"
+                className="flex flex-col items-center justify-center py-8 text-center min-h-[300px]"
               >
                 <div className="w-14 h-14 rounded-full bg-terracotta/10 text-terracotta flex items-center justify-center mb-6">
                   <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -991,6 +1024,7 @@ export default function RSVPForm({ guest }: { guest: any }) {
                   Thank you, {guest.first_name}. Your responses have been logged. We look forward to celebrating together in the desert.
                 </p>
                 <button
+                  type="button"
                   onClick={() => {
                     setSuccess(false);
                     setStep(1);
