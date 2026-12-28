@@ -93,7 +93,7 @@ const EventCard = ({ event, index, total }: { event: any; index: number; total: 
             {formatDate(event.date)}
           </p>
           <p className="font-sans text-xs tracking-label text-action uppercase mt-2.5 font-medium">
-            {formatTime(event.start_time)} - {formatTime(event.end_time)}
+            {formatTime(event.start_time)}{event.end_time ? ` - ${formatTime(event.end_time)}` : ""}
           </p>
         </div>
 
@@ -112,7 +112,7 @@ const EventCard = ({ event, index, total }: { event: any; index: number; total: 
               {event.date ? new Date(event.date + "T00:00:00").toLocaleDateString("en-US", { weekday: "long" }) : "TBD"}
             </p>
             <p className="font-sans text-label tracking-label text-muted uppercase">
-              {formatDate(event.date)} | {formatTime(event.start_time)}
+              {formatDate(event.date)} | {formatTime(event.start_time)}{event.end_time ? ` - ${formatTime(event.end_time)}` : ""}
             </p>
           </div>
           <div className="flex items-center space-x-3 mb-2">
@@ -121,10 +121,15 @@ const EventCard = ({ event, index, total }: { event: any; index: number; total: 
               <span className="text-action opacity-80"><SoupIcon /></span>
             )}
           </div>
-          <p className="font-sans text-copy text-charcoal/80 tracking-normal mb-4 flex items-center gap-1.5">
+          <p className={`font-sans text-copy text-charcoal/80 tracking-normal flex items-center gap-1.5 ${event.description ? "mb-2.5" : "mb-4"}`}>
             <MapPin size={14} className="text-olive/70 inline" />
             {event.location}
           </p>
+          {event.description && (
+            <p className="font-sans text-copy text-charcoal/75 leading-relaxed mb-4">
+              {event.description}
+            </p>
+          )}
           
           {event.dress_code && (
             event.dress_code.includes(":") ? (

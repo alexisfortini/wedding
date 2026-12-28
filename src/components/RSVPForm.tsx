@@ -808,17 +808,116 @@ export default function RSVPForm({ guest }: { guest: any }) {
                 exit={{ opacity: 0, y: -10 }}
                 className="space-y-6 flex flex-col h-full"
               >
-                <div className="flex-1 space-y-6 max-h-[50vh] sm:max-h-[380px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-olive/20">
+                <div className="flex-1 space-y-6 max-h-[65vh] sm:max-h-[560px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-olive/20">
                   {getAttendingGuests().map(g => (
-                    <div key={g.id} className="p-6 border border-olive/15 bg-cream/35 rounded-sm space-y-5">
+                    <div key={g.id} className="p-5 sm:p-6 border border-olive/15 bg-cream/35 rounded-sm space-y-5">
                       <h3 className="font-serif text-lg text-charcoal border-b border-olive/10 pb-2 text-balance">
                         {g.first_name || "(Guest)"} {g.last_name || ""}
                       </h3>
-                      
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+
+                      {/* Dinner Entrée Selection */}
+                      <fieldset className="space-y-2.5">
+                        <legend className="block font-sans text-label uppercase tracking-label text-muted font-bold mb-1">
+                          Dinner Entrée {g.age === "Child" || g.age === "Infant" ? "(Optional)" : "*"}
+                        </legend>
+                        <div className="space-y-2.5">
+                          {(mealsConfig.list || []).map((meal: any) => {
+                            const selected = g.meal_choice === meal.key;
+                            const labelMatch = String(meal.label || "").match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+                            const dishTitle = labelMatch ? labelMatch[1].trim() : String(meal.label || "");
+                            const dietaryTag = labelMatch ? labelMatch[2].trim() : "";
+
+                            return (
+                              <label
+                                key={meal.key}
+                                className={`flex items-start gap-3 border rounded-sm p-3.5 sm:p-4 cursor-pointer transition-all ${
+                                  selected
+                                    ? "border-terracotta bg-terracotta/5 shadow-xs ring-1 ring-terracotta/30"
+                                    : "border-olive/20 bg-surface/60 hover:border-olive/45 hover:bg-cream/60"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`meal-${g.id}`}
+                                  value={meal.key}
+                                  checked={selected}
+                                  onChange={() => updateRsvps(g.id, { meal_choice: meal.key })}
+                                  className="sr-only peer"
+                                />
+                                <span
+                                  aria-hidden="true"
+                                  className={`w-4 h-4 mt-1 rounded-full border shrink-0 flex items-center justify-center transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-action ${
+                                    selected ? "border-terracotta bg-terracotta" : "border-olive/40 bg-transparent"
+                                  }`}
+                                >
+                                  {selected && <span className="w-1.5 h-1.5 rounded-full bg-cream" />}
+                                </span>
+                                <span className="min-w-0 flex-1 block">
+                                  <span className="flex flex-wrap items-center gap-2">
+                                    <span className="font-serif text-lg text-charcoal leading-snug font-medium">
+                                      {dishTitle}
+                                    </span>
+                                    {dietaryTag && (
+                                      <span className="px-2 py-0.5 text-[10px] font-sans uppercase tracking-wider bg-olive/10 text-olive rounded-full font-semibold">
+                                        {dietaryTag}
+                                      </span>
+                                    )}
+                                  </span>
+                                  {meal.description && (
+                                    <span className="block font-sans text-caption text-charcoal/75 leading-relaxed mt-1">
+                                      {meal.description}
+                                    </span>
+                                  )}
+                                </span>
+                              </label>
+                            );
+                          })}
+
+                          {(g.age === "Child" || g.age === "Infant") && (() => {
+                            const selected = !g.meal_choice;
+                            return (
+                              <label
+                                className={`flex items-start gap-3 border rounded-sm p-3 cursor-pointer transition-all ${
+                                  selected
+                                    ? "border-terracotta bg-terracotta/5 shadow-xs ring-1 ring-terracotta/30"
+                                    : "border-olive/20 bg-surface/60 hover:border-olive/45 hover:bg-cream/60"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`meal-${g.id}`}
+                                  value=""
+                                  checked={selected}
+                                  onChange={() => updateRsvps(g.id, { meal_choice: "" })}
+                                  className="sr-only peer"
+                                />
+                                <span
+                                  aria-hidden="true"
+                                  className={`w-4 h-4 mt-1 rounded-full border shrink-0 flex items-center justify-center transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-action ${
+                                    selected ? "border-terracotta bg-terracotta" : "border-olive/40 bg-transparent"
+                                  }`}
+                                >
+                                  {selected && <span className="w-1.5 h-1.5 rounded-full bg-cream" />}
+                                </span>
+                                <span className="min-w-0 flex-1 block">
+                                  <span className="font-serif text-base text-charcoal leading-snug font-medium block">
+                                    No entrée needed (Child / Infant)
+                                  </span>
+                                  <span className="block font-sans text-caption text-muted leading-relaxed mt-0.5">
+                                    Optional — leave unselected or pick an entrée above.
+                                  </span>
+                                </span>
+                              </label>
+                            );
+                          })()}
+                        </div>
+                      </fieldset>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                         <div className="relative">
-                          <label className="block font-sans text-label uppercase tracking-label text-muted mb-1.5 font-bold">Age Category *</label>
+                          <label htmlFor={`age-${g.id}`} className="block font-sans text-label uppercase tracking-label text-muted mb-1.5 font-bold">Age Category *</label>
                           <select
+                            id={`age-${g.id}`}
                             value={g.age}
                             onChange={(e) => updateRsvps(g.id, { age: e.target.value })}
                             className="w-full border-b border-olive/30 bg-transparent py-2 outline-none font-sans text-base focus:border-terracotta transition-colors text-charcoal appearance-none cursor-pointer"
@@ -828,30 +927,10 @@ export default function RSVPForm({ guest }: { guest: any }) {
                             <option value="Infant" className="bg-cream">Infant</option>
                           </select>
                         </div>
-                        <div className="relative">
-                          <label className="block font-sans text-label uppercase tracking-label text-muted mb-1.5 font-bold">
-                            Meal Selection {g.age === "Child" || g.age === "Infant" ? "(Optional)" : "*"}
-                          </label>
-                          <select
-                            value={g.meal_choice}
-                            onChange={(e) => updateRsvps(g.id, { meal_choice: e.target.value })}
-                            className="w-full border-b border-olive/30 bg-transparent py-2 outline-none font-sans text-base focus:border-terracotta transition-colors text-charcoal appearance-none cursor-pointer"
-                          >
-                            {g.age === "Child" || g.age === "Infant" ? (
-                              <option value="" className="bg-cream text-muted">No meal needed / Optional</option>
-                            ) : (
-                              <option value="" disabled className="bg-cream text-muted">Select a meal option</option>
-                            )}
-                            {(mealsConfig.list || []).map((meal: any) => (
-                              <option key={meal.key} value={meal.key} className="bg-cream text-charcoal">
-                                {meal.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
                         <div>
-                          <label className="block font-sans text-label uppercase tracking-label text-muted mb-1.5 font-bold">Dietary Restrictions</label>
+                          <label htmlFor={`diet-${g.id}`} className="block font-sans text-label uppercase tracking-label text-muted mb-1.5 font-bold">Dietary Restrictions</label>
                           <input
+                            id={`diet-${g.id}`}
                             type="text"
                             value={g.dietary_restrictions || ""}
                             onChange={(e) => updateRsvps(g.id, { dietary_restrictions: e.target.value })}

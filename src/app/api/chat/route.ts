@@ -10,6 +10,7 @@ import travelConfig from '@config/ui/travel.json';
 import storyConfig from '@config/ui/story.json';
 import registryConfig from '@config/ui/registry.json';
 import djConfig from '@config/ui/dj_lineup.json';
+import mealsConfig from '@config/ui/meals.json';
 
 
 const google = createGoogleGenerativeAI({
@@ -23,15 +24,15 @@ export const maxDuration = 30;
 // ---------------------------------------------------------------------------
 async function buildSystemPrompt(): Promise<string> {
   const db = serverDatabase();
-  const keys = ['general', 'faq', 'travel', 'story', 'registry', 'dj_lineup'];
-  const defaults = [generalConfig, faqConfig, travelConfig, storyConfig, registryConfig, djConfig];
+  const keys = ['general', 'faq', 'travel', 'story', 'registry', 'dj_lineup', 'meals'];
+  const defaults = [generalConfig, faqConfig, travelConfig, storyConfig, registryConfig, djConfig, mealsConfig];
   const configs = await Promise.all(keys.map((key, i) => readConfig(db, key).then(row => row?.value ?? defaults[i])));
   const { data: events, error } = await db.from('events').select('*').eq('is_public', true);
   if (error) throw new ApiError('The concierge could not load the current schedule. Please try again.');
-  return renderSystemPrompt(configs[0], configs[1], configs[2], configs[3], configs[4], configs[5], events ?? []);
+  return renderSystemPrompt(configs[0], configs[1], configs[2], configs[3], configs[4], configs[5], events ?? [], configs[6]);
 }
 
-function renderSystemPrompt(generalConfig: any, faqConfig: any, travelConfig: any, storyConfig: any, registryConfig: any, djConfig: any, eventsConfig: any[]): string {
+function renderSystemPrompt(generalConfig: any, faqConfig: any, travelConfig: any, storyConfig: any, registryConfig: any, djConfig: any, eventsConfig: any[], mealsConfig?: any): string {
   // General info
   const couple = `${generalConfig.partner1} & ${generalConfig.partner2}`;
   const date = generalConfig.date;
@@ -44,6 +45,11 @@ function renderSystemPrompt(generalConfig: any, faqConfig: any, travelConfig: an
       (e) =>
         `- ${e.title}: ${e.date || ''}, ${e.start_time || ''} – ${e.end_time || ''}${e.location ? ' at ' + e.location : ''}. Dress code: ${e.dress_code || 'Not specified'}.`
     )
+    .join('\n');
+
+  // Dinner Menu
+  const mealsText = ((mealsConfig?.list || []) as any[])
+    .map((m) => `- ${m.label}${m.description ? ': ' + m.description : ''}`)
     .join('\n');
 
   // FAQ
@@ -127,10 +133,13 @@ You are the Desert Concierge for ${couple}'s upcoming wedding. Your goal is to a
 - The Couple: ${couple}
 - Date: ${date}
 - Location: ${location}
-- Venue: The Bougainvillea Estate
+- Venue: The Bougainvillea Estate (80260 Avenue 50, Indio, CA 92201)
 
 ## Events
 ${eventsText}
+
+## Dinner Menu (by Chef Joann)
+${mealsText}
 
 ## Frequently Asked Questions
 ${faqText}

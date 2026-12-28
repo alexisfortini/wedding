@@ -2,15 +2,18 @@
   "list": [
     {
       "key": "fish",
-      "label": "Seared Sea Bass"
+      "label": "Pan Seared Sea Bass",
+      "description": "Finished with Meyer lemon beurre blanc and micro herbs, served with roasted tri-color carrots with pistachio crumble & citrus, and herbed jasmine rice pilaf."
     },
     {
       "key": "chicken",
-      "label": "Braised Chicken"
+      "label": "Chicken Piccata",
+      "description": "Airline chicken breast with Meyer lemon beurre blanc, capers, and micro arugula, served with sautéed sugar snap peas & yellow sweet mini peppers in citrus jus and Yukon Gold potato purée."
     },
     {
       "key": "veg",
-      "label": "Roasted King Oyster Mushroom (V/GF)"
+      "label": "Roasted Wild Mushroom Medley (V/GF)",
+      "description": "King oyster, maitake, and cremini mushrooms with garlic, thyme, and olive-oil lemon herb emulsion, served with herbed jasmine rice pilaf and roasted spring carrots with citrus & pistachio."
     }
   ]
 }

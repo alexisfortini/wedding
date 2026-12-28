@@ -64,7 +64,7 @@ export default function RestAndRecharge() {
 
                 {/* Accommodations Row */}
                 <div>
-                    <h3 className="text-olive text-center mb-6 uppercase tracking-label text-xs font-semibold text-balance">Resort Stays & Blocks</h3>
+                    <h3 className="text-olive text-center mb-6 uppercase tracking-label text-xs font-semibold text-balance">Recommended Accommodations</h3>
                     <div className="flex flex-wrap justify-center gap-6 max-w-6xl mx-auto">
                         {config.hotels.map((hotel: any, idx: number) => (
                             <div key={hotel.title} className="flex w-full max-w-md sm:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]">

@@ -352,7 +352,7 @@ export default function AdminPage() {
   const addMealItem = () => {
     setTempConfigData((prev: any) => ({
       ...prev,
-      list: [...(prev.list || []), { key: `option-${Date.now()}`, label: "New Meal Option" }]
+      list: [...(prev.list || []), { key: `option-${Date.now()}`, label: "New Meal Option", description: "" }]
     }));
   };
   const deleteMealItem = (idx: number) => {
@@ -3169,6 +3169,16 @@ export default function AdminPage() {
                     placeholder="e.g. Braised Short Rib"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-[9px] uppercase tracking-widest text-charcoal/40 mb-1 font-semibold">Dish Description &amp; Accompaniments (Shown on RSVP Form)</label>
+                <textarea
+                  rows={2}
+                  value={item.description || ""}
+                  onChange={e => updateMealItem(idx, "description", e.target.value)}
+                  className="w-full border border-sage/25 p-1.5 bg-white text-xs outline-none focus:border-sage rounded-sm resize-y"
+                  placeholder="e.g. Finished with Meyer lemon beurre blanc, served with roasted carrots and herbed rice pilaf."
+                />
               </div>
             </div>
           ))}
