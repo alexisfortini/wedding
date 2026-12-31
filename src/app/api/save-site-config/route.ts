@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiFailure, requireAdmin, serverDatabase, updateConfig } from "@/lib/serverDatabase";
+import { apiFailure, invalidateConfigCache, requireAdmin, serverDatabase, updateConfig } from "@/lib/serverDatabase";
 
 export async function POST(req: Request) {
   try {
@@ -15,6 +15,7 @@ export async function POST(req: Request) {
       }
       const { error } = await supabase.from("site_configs").delete().in("key", keys);
       if (error) throw error;
+      invalidateConfigCache(keys);
       return NextResponse.json({ success: true });
     }
 
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
     });
 
     if (error) throw error;
+    invalidateConfigCache(key);
 
     return NextResponse.json({ success: true });
   } catch (err) {

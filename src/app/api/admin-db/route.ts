@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiFailure, ApiError, readAllRows, requireAdmin, serverDatabase } from "@/lib/serverDatabase";
+import { apiFailure, ApiError, invalidateConfigCache, readAllRows, requireAdmin, serverDatabase } from "@/lib/serverDatabase";
 
 export async function POST(req: Request) {
   try {
@@ -290,6 +290,7 @@ export async function POST(req: Request) {
           const { error } = await supabase.from("site_configs").insert(parsed.site_configs);
           if (error) throw error;
         }
+        invalidateConfigCache();
       }
     }
     else {

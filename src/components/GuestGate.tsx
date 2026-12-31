@@ -19,6 +19,7 @@ export default function GuestGate({ onAccessGranted }: GuestGateProps) {
   const [restoring, setRestoring] = useState(true);
 
   useEffect(() => {
+    void mockDatabase.preloadPublicSiteConfigs();
     mockDatabase.getSiteConfig("general", generalConfigDefault).then(setConfig);
   }, []);
 

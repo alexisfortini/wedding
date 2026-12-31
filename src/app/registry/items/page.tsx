@@ -304,7 +304,7 @@ export default function RegistryItemsPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
-              {filteredItems.map((item: any) => {
+              {filteredItems.map((item: any, index: number) => {
                 const status = giftStatus(item);
                 const requested = item.quantity_requested ?? 1;
                 const claimedCount = (item.quantity_purchased ?? 0) + (item.guest_reported_quantity ?? 0);
@@ -328,6 +328,8 @@ export default function RegistryItemsPage() {
                         <img
                           src={item.image_url}
                           alt={item.title}
+                          loading={index < 4 ? "eager" : "lazy"}
+                          decoding="async"
                           className={`w-full h-full object-cover transition-transform duration-500 ${
                             isPurchased ? "opacity-75 grayscale-[25%]" : "group-hover:scale-105"
                           }`}

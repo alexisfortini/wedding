@@ -68,7 +68,7 @@ export default function FAQ() {
   const faqs = config.list;
 
   return (
-    <section id="faq" className="py-16 md:py-24 bg-cream px-6 border-t border-olive/10">
+    <section id="faq" className="defer-section py-16 md:py-24 bg-cream px-6 border-t border-olive/10">
       <div className="max-w-3xl mx-auto">
         <motion.div
           initial={{ opacity: 0, y: 20 }}

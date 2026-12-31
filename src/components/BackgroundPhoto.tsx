@@ -18,8 +18,10 @@ export default function BackgroundPhoto({ config, slot, fallback, eager = false,
         alt=""
         fill
         sizes="100vw"
+        quality={72}
         loading={eager ? "eager" : "lazy"}
-        fetchPriority={eager ? "high" : "auto"}
+        fetchPriority={eager ? "high" : undefined}
+        decoding={eager ? "sync" : "async"}
         unoptimized={!src.startsWith("/") || src.startsWith("//")}
         className="responsive-img-style object-cover"
         style={getResponsiveImgStyle(config, slot)}

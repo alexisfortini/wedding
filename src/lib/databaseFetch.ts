@@ -3,10 +3,12 @@ export async function databaseFetch(input: RequestInfo | URL, init?: RequestInit
   const request = input instanceof Request ? input : null;
   const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
   const callerSignal = init?.signal ?? request?.signal;
-  const attempts = method === "GET" || method === "HEAD" ? 2 : 1;
+  const isRead = method === "GET" || method === "HEAD";
+  const attempts = isRead ? 2 : 1;
+  const attemptTimeoutMs = isRead ? 6000 : 10000;
   for (let attempt = 0; attempt < attempts; attempt++) {
     callerSignal?.throwIfAborted();
-    const timeout = AbortSignal.timeout(10000);
+    const timeout = AbortSignal.timeout(attemptTimeoutMs);
     const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
     try {
       const response = await fetch(input, { ...init, signal, cache: "no-store" });
@@ -15,7 +17,7 @@ export async function databaseFetch(input: RequestInfo | URL, init?: RequestInit
     } catch (error) {
       if (callerSignal?.aborted || attempt + 1 === attempts) throw error;
     }
-    await new Promise(resolve => setTimeout(resolve, 250));
+    await new Promise(resolve => setTimeout(resolve, 200));
   }
   throw new Error("Database request failed");
 }

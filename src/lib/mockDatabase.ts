@@ -74,6 +74,59 @@ export interface GuestEvent {
 
 const configRequests = new Map<string, Promise<any>>();
 
+const PUBLIC_BOOTSTRAP_KEYS = new Set([
+  "general",
+  "story",
+  "faq",
+  "registry",
+  "travel",
+  "map",
+  "images",
+  "weekend",
+  "dj_lineup",
+  "gallery",
+  "meals",
+  "admin",
+]);
+const BOOTSTRAP_TTL_MS = 60_000;
+type BootstrapPayload = {
+  configs: Record<string, any>;
+  fundSummary: { totalRaised: number; initialRaised: number };
+};
+let bootstrapCache: { data: BootstrapPayload; fetchedAt: number } | null = null;
+let bootstrapPromise: Promise<BootstrapPayload> | null = null;
+
+function invalidateClientBootstrap() {
+  bootstrapCache = null;
+  bootstrapPromise = null;
+}
+
+async function fetchPublicBootstrap(): Promise<BootstrapPayload> {
+  if (bootstrapCache && Date.now() - bootstrapCache.fetchedAt < BOOTSTRAP_TTL_MS) {
+    return bootstrapCache.data;
+  }
+  if (!bootstrapPromise) {
+    bootstrapPromise = fetch("/api/site-bootstrap", {
+      signal: AbortSignal.timeout(15000),
+    })
+      .then(async res => {
+        if (!res.ok) throw new Error("Site configuration unavailable");
+        const data = await res.json();
+        if (!data.success || !data.configs) throw new Error("Site configuration unavailable");
+        const payload: BootstrapPayload = {
+          configs: data.configs,
+          fundSummary: data.fundSummary ?? { totalRaised: 0, initialRaised: 0 },
+        };
+        bootstrapCache = { data: payload, fetchedAt: Date.now() };
+        return payload;
+      })
+      .finally(() => {
+        bootstrapPromise = null;
+      });
+  }
+  return bootstrapPromise;
+}
+
 // Helper for secure admin write mutations to bypass RLS policies
 async function adminDbWrite(action: string, payload: any): Promise<any> {
   const passcode = typeof window !== "undefined" ? sessionStorage.getItem("wedding_admin_passcode") || "" : "";
@@ -240,8 +293,27 @@ export const mockDatabase = {
 
   exportDatabaseJSON: async (): Promise<string> => JSON.stringify(await adminDbWrite("exportDatabaseJSON", {}), null, 2),
 
+  preloadPublicSiteConfigs: async (): Promise<void> => {
+    try {
+      await fetchPublicBootstrap();
+    } catch {
+      // Individual components fall back to bundled defaults if bootstrap fails transiently.
+    }
+  },
+
   getSiteConfig: async (key: string, localFallback: any, strict = false): Promise<any> => {
     const passcode = typeof window !== "undefined" ? sessionStorage.getItem("wedding_admin_passcode") || "" : "";
+    if (!passcode && PUBLIC_BOOTSTRAP_KEYS.has(key)) {
+      try {
+        const payload = await fetchPublicBootstrap();
+        const val = payload.configs[key];
+        return val ?? localFallback;
+      } catch (error) {
+        if (strict) throw error;
+        return localFallback;
+      }
+    }
+
     const requestKey = key + (passcode ? ":admin:" + passcode : ":public");
     let request = configRequests.get(requestKey);
     if (!request) {
@@ -275,12 +347,21 @@ export const mockDatabase = {
     if (!data.success) {
       throw new Error(data.error || "Failed to save configuration");
     }
+    invalidateClientBootstrap();
     if (key === "registry" && "revision" in data) registryRevisions.set(passcode, data.revision);
   },
 
   getFundContributions: async (): Promise<{ contributions: FundContribution[]; totalRaised: number; initialRaised: number }> => {
     const passcode = typeof window !== "undefined" ? sessionStorage.getItem("wedding_admin_passcode") || "" : "";
-    const res = await fetch("/api/fund-contributions", { headers: passcode ? { "x-admin-passcode": passcode } : {}, cache: "no-store", signal: AbortSignal.timeout(15000) });
+    if (!passcode) {
+      const payload = await fetchPublicBootstrap();
+      return {
+        contributions: [],
+        totalRaised: payload.fundSummary.totalRaised,
+        initialRaised: payload.fundSummary.initialRaised,
+      };
+    }
+    const res = await fetch("/api/fund-contributions", { headers: { "x-admin-passcode": passcode }, cache: "no-store", signal: AbortSignal.timeout(15000) });
     const data = await res.json();
     if (!res.ok || !data.success) throw new Error(data.error || "Gift totals are temporarily unavailable.");
     return { contributions: data.contributions ?? [], totalRaised: data.totalRaised, initialRaised: data.initialRaised };
@@ -296,6 +377,7 @@ export const mockDatabase = {
     if (!data.success) {
       throw new Error(data.error || "Failed to submit contribution");
     }
+    invalidateClientBootstrap();
     return data.contribution;
   },
 
@@ -313,6 +395,7 @@ export const mockDatabase = {
     if (!data.success) {
       throw new Error(data.error || "Failed to update contribution");
     }
+    invalidateClientBootstrap();
   },
 
   deleteFundContribution: async (id: string): Promise<void> => {
@@ -329,5 +412,6 @@ export const mockDatabase = {
     if (!data.success) {
       throw new Error(data.error || "Failed to delete contribution");
     }
+    invalidateClientBootstrap();
   }
 };

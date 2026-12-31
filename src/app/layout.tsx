@@ -37,11 +37,26 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  let supabaseOrigin: string | null = null;
+  try {
+    const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (rawUrl && !rawUrl.includes("placeholder")) {
+      supabaseOrigin = new URL(rawUrl).origin;
+    }
+  } catch {
+    supabaseOrigin = null;
+  }
+
   return (
     <html
       lang="en"
       className={`${cormorant.variable} ${inter.variable} h-full antialiased`}
     >
+      {supabaseOrigin && (
+        <head>
+          <link rel="preconnect" href={supabaseOrigin} crossOrigin="anonymous" />
+        </head>
+      )}
       <body className="min-h-full flex flex-col">
         <MotionProvider>
           {children}

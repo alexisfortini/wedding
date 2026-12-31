@@ -1,13 +1,73 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { Plane, Hotel, Coffee, MapPin } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { Plane, Hotel, Coffee, MapPin, Compass } from "lucide-react";
 import dynamic from 'next/dynamic';
 import { mockDatabase } from "@/lib/mockDatabase";
 import travelConfigDefault from "@config/ui/travel.json";
 
-const MapSection = dynamic(() => import("./MapSection"), { ssr: false });
+const MapSection = dynamic(() => import("./MapSection"), {
+    ssr: false,
+    loading: () => (
+        <div className="w-full h-[450px] sm:h-[520px] lg:h-[600px] rounded-sm bg-surface-muted border border-line shadow-card flex flex-col items-center justify-center gap-3 text-muted font-sans text-copy">
+            <Compass size={26} className="text-olive/70 animate-pulse" aria-hidden="true" />
+            <span>Loading interactive desert map…</span>
+        </div>
+    ),
+});
+
+function LazyMapContainer() {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [shouldLoadMap, setShouldLoadMap] = useState(false);
+
+    useEffect(() => {
+        if (shouldLoadMap) return;
+        const el = containerRef.current;
+        if (!el) return;
+        if (typeof IntersectionObserver === "undefined") {
+            setShouldLoadMap(true);
+            return;
+        }
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) {
+                    setShouldLoadMap(true);
+                    observer.disconnect();
+                }
+            },
+            { rootMargin: "600px 0px" }
+        );
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [shouldLoadMap]);
+
+    return (
+        <div ref={containerRef} className="w-full h-[450px] sm:h-[520px] lg:h-[600px]">
+            {shouldLoadMap ? (
+                <MapSection />
+            ) : (
+                <div className="w-full h-full rounded-sm bg-surface-muted border border-line shadow-card flex flex-col items-center justify-center gap-4 px-6 text-center">
+                    <div className="w-12 h-12 rounded-full bg-cream border border-line flex items-center justify-center text-olive">
+                        <MapPin size={22} aria-hidden="true" />
+                    </div>
+                    <div className="space-y-1">
+                        <p className="font-serif text-2xl text-charcoal">Interactive Desert Map</p>
+                        <p className="font-sans text-copy text-muted max-w-sm">
+                            Explore the estate, airports, hotels, dining, and golf courses across Indio and Palm Springs.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setShouldLoadMap(true)}
+                        className="px-6 py-3 bg-action text-cream font-sans text-label uppercase tracking-label rounded-sm hover:bg-action-hover transition-colors font-semibold shadow-card cursor-pointer"
+                    >
+                        Load Interactive Map
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+}
 
 const iconMap = { Plane, Hotel, Coffee, MapPin };
 
@@ -100,7 +160,7 @@ export default function RestAndRecharge() {
                 <div className="pt-10 md:pt-12 border-t border-olive/10">
                     <h3 className="text-olive text-center mb-4 uppercase tracking-label text-xs font-semibold text-balance">Explore the Desert Map</h3>
                     <p className="text-center text-muted font-sans text-copy tracking-label mb-8 md:mb-10">Use our interactive guide to find your way around.</p>
-                    <MapSection />
+                    <LazyMapContainer />
                 </div>
             </div>
         </section>

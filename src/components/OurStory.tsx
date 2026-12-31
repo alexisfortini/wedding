@@ -23,7 +23,7 @@ export default function OurStory() {
   return (
     <section 
       id="our-story" 
-      className="relative py-16 md:py-24 px-6 md:px-12 bg-cream overflow-hidden"
+      className="defer-section relative py-16 md:py-24 px-6 md:px-12 bg-cream overflow-hidden"
     >
       <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center">
         

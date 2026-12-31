@@ -1,6 +1,17 @@
 import { z } from "zod";
 import defaultRegistryConfig from "@config/ui/registry.json";
-import { apiFailure, ApiError, isAdminRequest, readConfig, requireAdmin, serverDatabase, updateConfig, type ServerDatabase } from "@/lib/serverDatabase";
+import {
+  apiFailure,
+  ApiError,
+  invalidateConfigCache,
+  isAdminRequest,
+  readConfig,
+  requireAdmin,
+  serverDatabase,
+  setCachedFundSummary,
+  updateConfig,
+  type ServerDatabase,
+} from "@/lib/serverDatabase";
 
 const amountSchema = z.coerce.number().finite().min(0.01).max(1000000).transform(value => Math.round(value * 100) / 100);
 const giftSchema = z.object({
@@ -61,14 +72,16 @@ export async function GET(req: Request) {
   try {
     const db = serverDatabase();
     const [registry, contributions, admin] = await Promise.all([
-      readConfig(db, "registry"), readContributions(db), isAdminRequest(req, db),
+      readConfig(db, "registry", { bypassCache: false }), readContributions(db), isAdminRequest(req, db),
     ]);
     const fund = (registry?.value ?? defaultRegistryConfig).cash_fund ?? {};
     const initialRaised = Number(fund.initial_raised ?? 0);
     const cents = contributions.filter(c => c.isPublic && c.isVerified).reduce((total, c) => total + Math.round(c.amount * 100), 0);
+    const totalRaised = (Math.round(initialRaised * 100) + cents) / 100;
+    setCachedFundSummary({ totalRaised, initialRaised });
     return Response.json({ success: true, contributions: admin ? contributions : [],
-      totalRaised: (Math.round(initialRaised * 100) + cents) / 100, initialRaised,
-    }, { headers: { "Cache-Control": "private, no-store" } });
+      totalRaised, initialRaised,
+    }, { headers: { "Cache-Control": admin ? "private, no-store" : "public, max-age=30, stale-while-revalidate=300" } });
   } catch (error) { return apiFailure(error); }
 }
 
@@ -100,6 +113,7 @@ export async function POST(req: Request) {
         return Response.json({ success: true, contribution: fromRow(data) });
       } else throw new ApiError("Your gift could not be recorded. Please try again.");
     }
+    invalidateConfigCache("fund_contributions");
     return Response.json({ success: true, contribution: gift });
   } catch (error) { return apiFailure(error); }
 }
@@ -126,6 +140,7 @@ export async function PATCH(req: Request) {
       });
     } else if (error) throw new ApiError("Your changes could not be saved. Please try again.");
     else if (!data?.length) throw new ApiError("Contribution not found.", 404);
+    invalidateConfigCache("fund_contributions");
     return Response.json({ success: true });
   } catch (error) { return apiFailure(error); }
 }
@@ -145,6 +160,7 @@ export async function DELETE(req: Request) {
       });
     } else if (error) throw new ApiError("The contribution could not be removed. Please try again.");
     else if (!data?.length) throw new ApiError("Contribution not found.", 404);
+    invalidateConfigCache("fund_contributions");
     return Response.json({ success: true });
   } catch (error) { return apiFailure(error); }
 }

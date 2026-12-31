@@ -80,25 +80,28 @@ export default function RSVPForm({ guest }: { guest: any }) {
           throw new Error("Using mock guest");
         }
 
-        // Fetch fresh guest info first to handle updated party_id
-        let currentGuest = guest;
-        const { data: freshGuest, error: guestError } = await supabase
-          .from("guests")
-          .select("*")
-          .eq("id", guest.id)
-          .single();
-        if (guestError || !freshGuest) throw new Error("Invitation unavailable");
-        currentGuest = freshGuest;
+        // Fetch fresh guest info and events list in parallel
+        const [freshGuestRes, allEventsRes] = await Promise.all([
+          supabase.from("guests").select("*").eq("id", guest.id).single(),
+          supabase.from("events").select("*"),
+        ]);
+        if (freshGuestRes.error || !freshGuestRes.data) throw new Error("Invitation unavailable");
+        if (allEventsRes.error) throw allEventsRes.error;
+        const currentGuest = freshGuestRes.data;
+        const allEvents = allEventsRes.data || [];
 
-        // Fetch from Supabase
+        // Fetch household members and party details in parallel
         let members: any[] = [];
+        let party: any = null;
         if (currentGuest.party_id) {
-          const { data, error } = await supabase
-            .from("guests")
-            .select("*")
-            .eq("party_id", currentGuest.party_id);
-          if (error) throw error;
-          if (data) members = data;
+          const [membersRes, partyRes] = await Promise.all([
+            supabase.from("guests").select("*").eq("party_id", currentGuest.party_id),
+            supabase.from("parties").select("*").eq("id", currentGuest.party_id).single(),
+          ]);
+          if (membersRes.error) throw membersRes.error;
+          if (partyRes.error) throw partyRes.error;
+          if (membersRes.data) members = membersRes.data;
+          party = partyRes.data;
         } else {
           const { data: plusOnes, error: poErr } = await supabase
             .from("guests")
@@ -106,17 +109,6 @@ export default function RSVPForm({ guest }: { guest: any }) {
             .eq("parent_guest_id", currentGuest.id);
           if (poErr) throw poErr;
           members = [currentGuest, ...(plusOnes || []).filter(p => p.id !== currentGuest.id)];
-        }
-
-        let party: any = null;
-        if (currentGuest.party_id) {
-          const { data, error } = await supabase
-            .from("parties")
-            .select("*")
-            .eq("id", currentGuest.party_id)
-            .single();
-          if (error) throw error;
-          party = data;
         }
 
         if (!members.length) throw new Error("Household unavailable");
@@ -139,19 +131,16 @@ export default function RSVPForm({ guest }: { guest: any }) {
         const eligibleEventsMap: Record<string, any[]> = {};
 
         const memberIds = members.map(member => member.id);
-        const [householdEventsRes, allEventsRes, memberGroupsRes] = await Promise.all([
+        const [householdEventsRes, memberGroupsRes] = await Promise.all([
           supabase
             .from("guest_events")
             .select("guest_id, event_id, is_attending, meal_choice, dietary_restrictions, events (*)")
             .in("guest_id", memberIds),
-          supabase.from("events").select("*"),
           supabase.from("guest_groups").select("guest_id, group_id").in("guest_id", memberIds),
         ]);
         if (householdEventsRes.error) throw householdEventsRes.error;
-        if (allEventsRes.error) throw allEventsRes.error;
         if (memberGroupsRes.error) throw memberGroupsRes.error;
         const householdEvents = householdEventsRes.data || [];
-        const allEvents = allEventsRes.data || [];
         const memberGroups = memberGroupsRes.data || [];
 
         for (const m of household) {

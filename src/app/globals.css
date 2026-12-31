@@ -114,4 +114,9 @@ dialog::backdrop {
   backdrop-filter: blur(4px);
 }
 
+.defer-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 700px;
+}
+
 

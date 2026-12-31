@@ -12,7 +12,15 @@ try {
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.1.182"],
   devIndicators: false,
-  output: 'standalone'
+  output: 'standalone',
+  images: {
+    formats: ["image/webp"],
+    minimumCacheTTL: 31536000,
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
+  },
+  experimental: {
+    optimizePackageImports: ["lucide-react", "framer-motion"],
+  },
 };
 
 export default nextConfig;

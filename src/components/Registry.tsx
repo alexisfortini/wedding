@@ -27,13 +27,12 @@ export default function Registry() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/registry", { cache: "no-store", signal: AbortSignal.timeout(15000) })
-      .then(async response => {
-        if (!response.ok) throw new Error("Registry unavailable");
-        const data = await response.json();
-        if (!data.success) throw new Error("Registry unavailable");
-        setConfig(data.value); setRegistryLoaded(true);
-      }).catch(() => setRegistryLoaded(false));
+    mockDatabase.getSiteConfig("registry", registryConfigDefault, true)
+      .then((value) => {
+        setConfig(value);
+        setRegistryLoaded(true);
+      })
+      .catch(() => setRegistryLoaded(false));
     mockDatabase.getSiteConfig("images", imagesConfigDefault).then(setImagesConfig);
     loadContributions();
   }, [loadContributions]);
